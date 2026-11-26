@@ -299,6 +299,12 @@ The core lives in `src/lib.rs`; `src/main.rs` is only the CLI entry point. The
 GUI's Rust commands are in `gui/src-tauri/src/lib.rs` and its interface is in
 `gui/web/`.
 
+For UI inspection, debug builds register `tauri-plugin-mcp-bridge` on
+`127.0.0.1:9223` for the
+[Tauri MCP server](https://github.com/hypothesi/mcp-server-tauri). The dev CSP
+allows the bridge's injected helper scripts; release builds keep the strict CSP
+and never register the plugin.
+
 
 Debug builds honor `PVM_TEST_FAST_KDF=1` to use 8 MiB / 1 iteration so the
 integration suite runs in seconds. Release builds ignore it and always create

@@ -63,6 +63,14 @@ cargo fmt --manifest-path gui/src-tauri/Cargo.toml --check
 Running the desktop app needs `cargo tauri` (from `cargo install tauri-cli
 --locked`) and, on Linux, `webkit2gtk-4.1`, `gtk3`, `libsoup3`, `librsvg`.
 
+Debug builds also register `tauri-plugin-mcp-bridge` on `127.0.0.1:9223` for
+the [Tauri MCP server](https://github.com/hypothesi/mcp-server-tauri), used for
+AI-assisted UI inspection and DOM snapshots. It is never registered in release
+builds (`#[cfg(debug_assertions)]`), and it must stay bound to localhost. The
+`devCsp` allows inline scripts and `dangerousDisableAssetCspModification` stops
+Tauri from adding a script nonce, because the bridge injects helper scripts as
+inline DOM script elements. The release `csp` must stay strict.
+
 For manual checks, use a throwaway vault:
 
 ```sh
@@ -94,10 +102,12 @@ export PVM_VAULT="$(mktemp -d)/vault.pvm"
 - **CLI contract.** Data goes to stdout, status/warnings to stderr. Exit codes:
   `0` success, `1` runtime/decryption error, `2` usage error. Machine output
   (`--json`, `--field`) must stay clean.
-- **GUI security.** Keep the Tauri capability list (`core:default` only), the
-  restrictive CSP, and `withGlobalTauri`. No remote origins, no browser
-  storage, no `innerHTML` with user data (the `html:` helper is for static
-  markup only), and `open_url` stays restricted to `http`/`https`.
+- **GUI security.** Keep the Tauri capability list to `core:default` plus
+  `mcp-bridge:default` for the debug-only MCP bridge; do not add other
+  permissions without justification. Keep the restrictive CSP and
+  `withGlobalTauri`. No remote origins, no browser storage, no `innerHTML` with
+  user data (the `html:` helper is for static markup only), and `open_url`
+  stays restricted to `http`/`https`.
 - **Webview data flow.** Passwords necessarily cross the IPC boundary and live
   in the webview while unlocked; do not persist them to disk or browser
   storage.

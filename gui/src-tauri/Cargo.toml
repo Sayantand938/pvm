@@ -17,6 +17,8 @@ pvm = { path = "../.." }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tauri = { version = "2.12.7", features = [] }
+# Debug-only MCP bridge used by @hypothesi/tauri-mcp-server for UI inspection.
+tauri-plugin-mcp-bridge = "0.13.2"
 zeroize = { version = "1.9", features = ["derive"] }
 
 [profile.release]

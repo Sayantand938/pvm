@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Default permissions for the pvm window",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "mcp-bridge:default"]
 }

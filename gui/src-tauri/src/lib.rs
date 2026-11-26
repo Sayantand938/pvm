@@ -993,8 +993,18 @@ fn open_url(url: String) -> CmdResult<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .manage(AppState::new())
+    let builder = tauri::Builder::default().manage(AppState::new());
+
+    // Development-only bridge for the Tauri MCP server. Localhost only, and
+    // never registered in release builds.
+    #[cfg(debug_assertions)]
+    let builder = builder.plugin(
+        tauri_plugin_mcp_bridge::Builder::new()
+            .bind_address("127.0.0.1")
+            .build(),
+    );
+
+    builder
         .invoke_handler(tauri::generate_handler![
             app_info,
             list_accounts,
