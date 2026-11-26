@@ -438,6 +438,33 @@ fn totp_uri_and_missing_secret_handling() {
 }
 
 #[test]
+fn totp_digit_limits_are_enforced() {
+    let vault = Vault::new("totp-digits");
+    vault.ok(&["init"]);
+
+    let message = vault.fail(&[
+        "add",
+        "too-many",
+        "--generate",
+        "--totp",
+        "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&digits=10",
+    ]);
+    assert!(message.contains("between 4 and 9"), "{message}");
+
+    let listed: serde_json::Value = serde_json::from_str(&vault.ok(&["list", "--json"])).unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 0);
+
+    vault.ok(&[
+        "add",
+        "nine",
+        "--generate",
+        "--totp",
+        "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&digits=9",
+    ]);
+    assert_eq!(vault.ok(&["totp", "nine"]).trim().len(), 9);
+}
+
+#[test]
 fn exit_codes_are_stable() {
     let vault = Vault::new("codes");
 

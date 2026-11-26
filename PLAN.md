@@ -8,7 +8,7 @@ Baseline: `fb9292b` (initial commit), working tree clean
 
 The code compiles, is clean under clippy/fmt, and its test suites pass:
 
-- Core + CLI + edge: **62 tests pass** (`PVM_TEST_FAST_KDF=1 cargo test`)
+- Core + CLI + edge: **65 tests pass** (`PVM_TEST_FAST_KDF=1 cargo test`)
 - GUI backend: **7 tests pass** (`cargo test --manifest-path gui/src-tauri/Cargo.toml`)
 - `cargo clippy --all-targets -- -D warnings` (both crates): clean
 - `cargo fmt --check` (both crates): clean
@@ -18,7 +18,7 @@ Two confirmed defects and two small consistency issues remain.
 
 ## Checklist
 
-- [ ] **A** — TOTP `digits=10` overflow (panic / wrong code)
+- [x] **A** — TOTP `digits=10` overflow (panic / wrong code)
 - [ ] **B** — read-only vault locations are unreadable
 - [ ] **C** — `pvm passwd` reuses the old master password from the environment
 - [ ] **D** — names that differ only by case can be added
@@ -27,6 +27,9 @@ Two confirmed defects and two small consistency issues remain.
 ---
 
 ## A. TOTP `digits` overflow — `src/totp.rs`
+
+**Status: done.** `digits` is capped at 4–9 and the modulus is computed in
+`u64`, with unit and CLI regression tests.
 
 **Root cause:** `parse()` accepts `digits` up to 10, `code()` computes
 `10u32.pow(digits)`; `10^10` overflows `u32` (panic in debug, wrap to

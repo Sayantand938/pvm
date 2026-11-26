@@ -248,9 +248,9 @@ not part of the security boundary — they are only ever decrypted in memory.
   exits. Lock explicitly with `Ctrl/Cmd+L`.
 - Secure deletion: atomic replacement leaves old ciphertext blocks on disk;
   backups and filesystem snapshots may retain them.
-- TOTP compatibility: codes are HMAC-SHA-1. The `algorithm` parameter in
-  `otpauth://` URIs is ignored, so SHA-256/512 TOTP secrets will not produce the
-  expected code.
+- TOTP compatibility: codes are HMAC-SHA-1 and `digits` must be 4–9. The
+  `algorithm` parameter in `otpauth://` URIs is ignored, so SHA-256/512 TOTP
+  secrets will not produce the expected code.
 
 ### Backups
 
@@ -287,7 +287,7 @@ cargo fmt --check
 The suite covers the file format, tamper detection, KDF parameter validation,
 RFC 6238 TOTP vectors, generator properties, exit codes, permissions, umask
 handling, interrupted/tampered vaults, concurrent writers, and the full CLI
-lifecycle (62 tests). The Tauri backend adds seven tests covering entry-name and
+lifecycle (65 tests). The Tauri backend adds seven tests covering entry-name and
 field validation, link handling, file-change detection, account identifiers, the
 account registry, and first-run migration of an existing vault into a profile
 (`cargo test --manifest-path gui/src-tauri/Cargo.toml`).

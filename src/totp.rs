@@ -11,6 +11,11 @@ use crate::vault::Entry;
 
 type HmacSha1 = Hmac<Sha1>;
 
+/// RFC 4226 truncates the HMAC to a 31-bit value, so 9 digits is the largest
+/// code that can be represented. Ten digits would overflow `10u32.pow(10)`.
+const MIN_DIGITS: u32 = 4;
+const MAX_DIGITS: u32 = 9;
+
 #[derive(Zeroize, ZeroizeOnDrop)]
 pub struct Spec {
     secret: Vec<u8>,
@@ -73,8 +78,10 @@ pub fn parse(input: &str) -> Result<Spec> {
         trimmed.to_string()
     };
 
-    if !(4..=10).contains(&digits) {
-        return Err(Error::run("TOTP digits must be between 4 and 10"));
+    if !(MIN_DIGITS..=MAX_DIGITS).contains(&digits) {
+        return Err(Error::run(format!(
+            "TOTP digits must be between {MIN_DIGITS} and {MAX_DIGITS}"
+        )));
     }
     if !(1..=3_600).contains(&period) {
         return Err(Error::run("TOTP period must be between 1 and 3600 seconds"));
@@ -105,7 +112,8 @@ pub fn code(spec: &Spec, unix_time: u64) -> Result<(String, u64)> {
         | (u32::from(tag[offset + 1]) << 16)
         | (u32::from(tag[offset + 2]) << 8)
         | u32::from(tag[offset + 3]);
-    let value = binary % 10u32.pow(spec.digits);
+    let modulus = 10u64.pow(spec.digits);
+    let value = u64::from(binary) % modulus;
     let remaining = spec.period - unix_time % spec.period;
 
     Ok((
@@ -208,6 +216,26 @@ mod tests {
         assert!(parse("not base32!").is_err());
         assert!(parse("otpauth://totp/x?digits=6").is_err());
         assert!(parse("JBSWZ").is_err()); // non-zero padding bits
+    }
+
+    #[test]
+    fn rejects_digit_counts_outside_the_supported_range() {
+        for digits in ["0", "3", "10", "11"] {
+            let uri = format!("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&digits={digits}");
+            assert!(parse(&uri).is_err(), "digits={digits} should be rejected");
+        }
+    }
+
+    #[test]
+    fn supports_every_allowed_digit_count() {
+        for digits in MIN_DIGITS..=MAX_DIGITS {
+            let uri = format!("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP&digits={digits}");
+            let spec = parse(&uri).unwrap();
+            assert_eq!(spec.digits, digits);
+            let (code, _) = code(&spec, 59).unwrap();
+            assert_eq!(code.len(), digits as usize, "digits={digits} code={code}");
+            assert!(code.chars().all(|c| c.is_ascii_digit()));
+        }
     }
 
     #[test]
