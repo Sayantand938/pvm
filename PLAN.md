@@ -8,7 +8,7 @@ Baseline: `fb9292b` (initial commit), working tree clean
 
 The code compiles, is clean under clippy/fmt, and its test suites pass:
 
-- Core + CLI + edge: **65 tests pass** (`PVM_TEST_FAST_KDF=1 cargo test`)
+- Core + CLI + edge: **67 tests pass** (`PVM_TEST_FAST_KDF=1 cargo test`)
 - GUI backend: **7 tests pass** (`cargo test --manifest-path gui/src-tauri/Cargo.toml`)
 - `cargo clippy --all-targets -- -D warnings` (both crates): clean
 - `cargo fmt --check` (both crates): clean
@@ -19,7 +19,7 @@ Two confirmed defects and two small consistency issues remain.
 ## Checklist
 
 - [x] **A** — TOTP `digits=10` overflow (panic / wrong code)
-- [ ] **B** — read-only vault locations are unreadable
+- [x] **B** — read-only vault locations are unreadable
 - [ ] **C** — `pvm passwd` reuses the old master password from the environment
 - [ ] **D** — names that differ only by case can be added
 - [ ] **E** — optional hardening (exact clobber check, bounded reads, clipboard docs)
@@ -85,6 +85,9 @@ existing `algorithm` caveat.
 ---
 
 ## B. Reads from read-only locations — `src/store.rs`
+
+**Status: done.** Shared locks fall back to a read-only open, then to an
+unlocked read when no lock file exists; regression tests cover both cases.
 
 **Root cause:** `lock()` always opens `<vault>.lock` with `read+write+create`.
 In a read-only directory with no pre-existing lock file, even `pvm info` fails

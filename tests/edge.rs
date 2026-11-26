@@ -636,12 +636,99 @@ fn writes_through_a_symlinked_vault() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn reads_work_when_the_lock_file_is_read_only() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let vault = Vault::new("read-only-lock");
+    vault.ok(&["init"]);
+    vault.ok(&["add", "one", "--generate"]);
+
+    let mut lock_path = vault.path.as_os_str().to_os_string();
+    lock_path.push(".lock");
+    let lock_path = std::path::PathBuf::from(lock_path);
+    fs::set_permissions(&lock_path, fs::Permissions::from_mode(0o400)).unwrap();
+
+    let listed = vault.ok(&["list"]);
+    assert!(listed.contains("one"), "{listed}");
+    assert!(vault.ok(&["info"]).contains("PVM1"));
+    assert_eq!(
+        vault
+            .ok(&["show", "one", "--field", "password"])
+            .trim()
+            .len(),
+        24
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn reads_work_from_a_read_only_directory() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let vault = Vault::new("read-only-dir");
+    vault.ok(&["init"]);
+    vault.ok(&["add", "one", "--generate"]);
+
+    let backup = vault.dir.join("backup");
+    fs::create_dir(&backup).unwrap();
+    let path = backup.join("vault.pvm");
+    fs::copy(&vault.path, &path).unwrap();
+    fs::set_permissions(&backup, fs::Permissions::from_mode(0o500)).unwrap();
+
+    // Root (or an ACL) can still write despite the mode; skip in that case.
+    let probe = backup.join(".probe");
+    if fs::write(&probe, b"").is_ok() {
+        let _ = fs::remove_file(&probe);
+        let _ = fs::set_permissions(&backup, fs::Permissions::from_mode(0o700));
+        return;
+    }
+
+    let _restore = RestoreMode(&backup);
+    let before = fs::read(&path).unwrap();
+
+    let listed = command_for(&vault, &path).arg("list").output().unwrap();
+    assert!(
+        listed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&listed.stderr)
+    );
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("one"));
+
+    let info = command_for(&vault, &path).arg("info").output().unwrap();
+    assert!(
+        info.status.success(),
+        "{}",
+        String::from_utf8_lossy(&info.stderr)
+    );
+
+    let add = command_for(&vault, &path)
+        .args(["add", "two", "--generate"])
+        .output()
+        .unwrap();
+    assert_eq!(add.status.code(), Some(1));
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
+
 #[test]
 fn init_refuses_a_directory() {
     let vault = Vault::new("dir");
     fs::create_dir_all(&vault.path).unwrap();
     let message = vault.fail(&["init"]);
     assert!(message.contains("is a directory"), "{message}");
+}
+
+/// Restores a directory's mode on drop so `Vault`'s cleanup can run.
+#[cfg(unix)]
+struct RestoreMode<'a>(&'a Path);
+
+#[cfg(unix)]
+impl Drop for RestoreMode<'_> {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(self.0, fs::Permissions::from_mode(0o700));
+    }
 }
 
 fn no_temp_files(dir: &Path) -> bool {

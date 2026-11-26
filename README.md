@@ -225,7 +225,10 @@ not part of the security boundary — they are only ever decrypted in memory.
   then `fsync` the directory. A crash leaves the old or new vault, never half a
   file.
 - An advisory `flock` (`<vault>.lock`) serializes read-modify-write cycles, so
-  parallel `pvm add` calls cannot silently overwrite each other.
+  parallel `pvm add` calls cannot silently overwrite each other. Read commands
+  work from read-only media (a backup on a read-only mount, a `chmod 500`
+  directory): the lock file is opened read-only when it cannot be created, or
+  skipped when it is absent. Writes still require a writable directory.
 - A warning is printed if the vault is readable by other users.
 - Secrets are zeroized on drop (`zeroize`), but memory is **not** `mlock`ed:
   swap, hibernation, a core dump, or a compromised host can still expose them.
@@ -287,7 +290,7 @@ cargo fmt --check
 The suite covers the file format, tamper detection, KDF parameter validation,
 RFC 6238 TOTP vectors, generator properties, exit codes, permissions, umask
 handling, interrupted/tampered vaults, concurrent writers, and the full CLI
-lifecycle (65 tests). The Tauri backend adds seven tests covering entry-name and
+lifecycle (67 tests). The Tauri backend adds seven tests covering entry-name and
 field validation, link handling, file-change detection, account identifiers, the
 account registry, and first-run migration of an existing vault into a profile
 (`cargo test --manifest-path gui/src-tauri/Cargo.toml`).

@@ -8,8 +8,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::error::{Error, Result};
 
 /// Held for the lifetime of a command so concurrent `pvm` processes serialize.
+///
+/// `None` means the location is read-only and no lock file could be opened;
+/// reads proceed without a lock because writes cannot happen on that medium.
 pub struct VaultLock {
-    _file: File,
+    _file: Option<File>,
 }
 
 /// Follow a symlink so writes land in the target file rather than replacing
@@ -19,6 +22,11 @@ fn existing_target(path: &Path) -> PathBuf {
 }
 
 /// Take a shared (read) or exclusive (write) lock next to the vault file.
+///
+/// Read-only locations (a backup on read-only media, a `chmod 500` directory)
+/// degrade gracefully for shared locks: the lock file is opened read-only when
+/// it exists, or the lock is skipped when it does not. Writes still require a
+/// writable directory and fail with a clear error.
 pub fn lock(path: &Path, exclusive: bool) -> Result<VaultLock> {
     let path = &existing_target(path);
     if let Some(parent) = path.parent()
@@ -29,26 +37,60 @@ pub fn lock(path: &Path, exclusive: bool) -> Result<VaultLock> {
 
     let mut lock_path = path.as_os_str().to_os_string();
     lock_path.push(".lock");
+    let lock_path = Path::new(&lock_path);
 
+    let (file, best_effort) = match open_lock_file(lock_path, true, false) {
+        Ok(file) => (Some(file), false),
+        Err(err) if !exclusive && is_read_only_location(&err) => {
+            match open_lock_file(lock_path, false, true) {
+                Ok(file) => (Some(file), true),
+                Err(_) => (None, true),
+            }
+        }
+        Err(err) => {
+            return Err(Error::run(format!("could not open lock file: {err}")));
+        }
+    };
+
+    if let Some(file) = &file {
+        let result = if exclusive {
+            file.lock()
+        } else {
+            file.lock_shared()
+        };
+        if let Err(err) = result {
+            if !best_effort {
+                return Err(Error::run(format!("could not lock vault: {err}")));
+            }
+            return Ok(VaultLock { _file: None });
+        }
+    }
+
+    Ok(VaultLock { _file: file })
+}
+
+fn open_lock_file(path: &Path, create: bool, read_only: bool) -> io::Result<File> {
     let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true);
+    options.read(true);
+    if !read_only {
+        options.write(true);
+    }
+    if create {
+        options.create(true);
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let file = options
-        .open(Path::new(&lock_path))
-        .map_err(|err| Error::run(format!("could not open lock file: {err}")))?;
+    options.open(path)
+}
 
-    let result = if exclusive {
-        file.lock()
-    } else {
-        file.lock_shared()
-    };
-    result.map_err(|err| Error::run(format!("could not lock vault: {err}")))?;
-
-    Ok(VaultLock { _file: file })
+fn is_read_only_location(err: &io::Error) -> bool {
+    matches!(
+        err.kind(),
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
+    )
 }
 
 pub fn read(path: &Path) -> Result<Vec<u8>> {
