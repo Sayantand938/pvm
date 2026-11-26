@@ -232,6 +232,7 @@ function secureField({ label, name, autocomplete, placeholder, autofocus = false
     autocomplete,
     placeholder,
     spellcheck: "false",
+    "aria-label": label,
     "data-autofocus": autofocus || null,
   });
   const toggle = h(
@@ -1240,7 +1241,7 @@ function renderList() {
       h(
         "p",
         { class: "list-empty" },
-        state.entries.length ? "No entries match that search." : "No entries yet. Add your first login.",
+        state.entries.length ? "No entries match that search." : "No entries.",
       ),
     );
   }
@@ -1653,6 +1654,7 @@ function renderEditor(entry, initial) {
             placeholder: "Set a password",
             autocomplete: "off",
             spellcheck: "false",
+            "aria-label": "Password",
           }),
           generate,
         ),
@@ -1680,8 +1682,14 @@ function renderEditor(entry, initial) {
           placeholder: "Base32 secret or otpauth:// URI",
           autocomplete: "off",
           spellcheck: "false",
+          "aria-label": "One-time code secret",
+          "aria-describedby": "entry-totp-hint",
         }),
-        h("span", { class: "field-hint" }, "Stored encrypted. Accepts a base32 secret or a full otpauth:// URI."),
+        h(
+          "span",
+          { class: "field-hint", id: "entry-totp-hint" },
+          "Stored encrypted. Accepts a base32 secret or a full otpauth:// URI.",
+        ),
       ),
       h(
         "label",
@@ -1945,26 +1953,30 @@ function paintTotpError() {
 async function openGenerator({ onUse = null } = {}) {
   const options = { length: 24, symbols: true, avoidAmbiguous: false };
   let password = "";
+  let pending = Promise.resolve();
 
   const output = h("code", { class: "generator-code" }, "");
   const entropyBits = h("span", {}, "—");
   const entropyBar = h("i");
   const lengthLabel = h("span", {}, "24 characters");
 
-  const regenerate = async () => {
-    try {
-      const result = await invoke("generate_password", {
-        length: options.length,
-        symbols: options.symbols,
-        avoidAmbiguous: options.avoidAmbiguous,
-      });
-      password = result.password;
-      output.textContent = password;
-      entropyBits.textContent = `${Math.round(result.entropyBits)} bits`;
-      entropyBar.style.width = `${Math.min(100, (result.entropyBits / 128) * 100)}%`;
-    } catch (error) {
-      toast(humanError(error), "error");
-    }
+  const regenerate = () => {
+    pending = (async () => {
+      try {
+        const result = await invoke("generate_password", {
+          length: options.length,
+          symbols: options.symbols,
+          avoidAmbiguous: options.avoidAmbiguous,
+        });
+        password = result.password;
+        output.textContent = password;
+        entropyBits.textContent = `${Math.round(result.entropyBits)} bits`;
+        entropyBar.style.width = `${Math.min(100, (result.entropyBits / 128) * 100)}%`;
+      } catch (error) {
+        toast(humanError(error), "error");
+      }
+    })();
+    return pending;
   };
 
   const length = h("input", {
@@ -2035,7 +2047,10 @@ async function openGenerator({ onUse = null } = {}) {
         {
           class: "btn ghost",
           type: "button",
-          onclick: () => copyText(password, "Password"),
+          onclick: async () => {
+            await pending;
+            if (password) copyText(password, "Password");
+          },
         },
         icon("copy", 14),
         "Copy",
@@ -2048,9 +2063,11 @@ async function openGenerator({ onUse = null } = {}) {
           class: "btn primary",
           type: "button",
           "data-autofocus": true,
-          onclick: () => {
+          onclick: async () => {
+            await pending;
+            if (!password || !state.modal) return;
             onUse(password);
-            if (state.modal) state.modal.close();
+            state.modal.close();
           },
         },
         icon("check", 14),
@@ -2065,7 +2082,9 @@ async function openGenerator({ onUse = null } = {}) {
           class: "btn primary",
           type: "button",
           "data-autofocus": true,
-          onclick: () => {
+          onclick: async () => {
+            await pending;
+            if (!password) return;
             copyText(password, "Password");
             if (state.modal) state.modal.close();
           },
@@ -2076,6 +2095,7 @@ async function openGenerator({ onUse = null } = {}) {
     );
   }
 
+  await regenerate();
   openModal({
     title: "Generate a password",
     subtitle: "Made locally with the operating system's random source.",
@@ -2083,8 +2103,6 @@ async function openGenerator({ onUse = null } = {}) {
     actions,
     width: 470,
   });
-
-  await regenerate();
 }
 
 // ------------------------------------------------------------------ settings
