@@ -1608,6 +1608,38 @@ function renderEditor(entry, initial) {
     "Generate",
   );
 
+  const passwordInput = h("input", {
+    class: "mono-input",
+    type: "password",
+    name: "password",
+    value: initial.password,
+    placeholder: "Set a password",
+    autocomplete: "off",
+    spellcheck: "false",
+    "aria-label": "Password",
+  });
+
+  const revealPassword = h(
+    "button",
+    {
+      class: "icon-btn secret-toggle",
+      type: "button",
+      "aria-label": "Show password",
+      title: "Show password",
+      "aria-pressed": "false",
+      onclick: () => {
+        const showing = passwordInput.type === "password";
+        passwordInput.type = showing ? "text" : "password";
+        revealPassword.replaceChildren(icon(showing ? "eye-off" : "eye", 15));
+        revealPassword.setAttribute("aria-label", showing ? "Hide password" : "Show password");
+        revealPassword.setAttribute("title", showing ? "Hide password" : "Show password");
+        revealPassword.setAttribute("aria-pressed", showing ? "true" : "false");
+        passwordInput.focus();
+      },
+    },
+    icon("eye", 15),
+  );
+
   const form = h(
     "form",
     { class: "editor-form", novalidate: true },
@@ -1647,16 +1679,8 @@ function renderEditor(entry, initial) {
         h(
           "div",
           { class: "secret-field" },
-          h("input", {
-            class: "mono-input",
-            name: "password",
-            value: initial.password,
-            placeholder: "Set a password",
-            autocomplete: "off",
-            spellcheck: "false",
-            "aria-label": "Password",
-          }),
-          generate,
+          passwordInput,
+          h("div", { class: "secret-actions" }, revealPassword, generate),
         ),
       ),
       h(

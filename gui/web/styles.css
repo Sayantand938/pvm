@@ -1283,16 +1283,27 @@ button.entry-url:hover {
 }
 
 .secret-field input {
-  padding-right: 98px;
+  padding-right: 128px;
 }
 
-.secret-field .btn {
+.secret-field .secret-actions {
   position: absolute;
   top: 6px;
   right: 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.secret-field .btn {
   height: 28px;
   padding: 0 9px;
   font-size: 11px;
+}
+
+.secret-field .secret-toggle {
+  width: 28px;
+  height: 28px;
 }
 
 .field-hint {
