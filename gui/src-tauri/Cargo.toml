@@ -1,0 +1,25 @@
+[package]
+name = "pvm-gui"
+version = "0.1.0"
+edition = "2024"
+description = "Desktop interface for the pvm password manager"
+publish = false
+
+[lib]
+name = "pvm_gui_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+[dependencies]
+pvm = { path = "../.." }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tauri = { version = "2.12.7", features = [] }
+zeroize = { version = "1.9", features = ["derive"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = "symbols"
