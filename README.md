@@ -1,6 +1,7 @@
 # pvm — a small, encrypted password manager
 
-`pvm` keeps every login in one file, encrypted with XChaCha20-Poly1305. The key
+`pvm` — short for *password vault manager* — keeps every login in one file,
+encrypted with XChaCha20-Poly1305. The key
 is derived from your master password with Argon2id. There is no daemon, no
 database, no network access, and no plaintext on disk. It ships as a CLI and a
 Tauri desktop app that share the same vault file and the same core code.
