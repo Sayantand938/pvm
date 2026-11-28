@@ -3,8 +3,9 @@
 `pvm` — short for *password vault manager* — keeps every login in one file,
 encrypted with XChaCha20-Poly1305. The key
 is derived from your master password with Argon2id. There is no daemon, no
-database, no network access, and no plaintext on disk. It ships as a CLI and a
-Tauri desktop app that share the same vault file and the same core code.
+database, no network access, and no plaintext on disk. It is one program with two
+surfaces: run `pvm` for the desktop window, or `pvm <command>` for the CLI. Both
+drive the same engine.
 
 ```
 $ pvm add github --username you --url https://github.com --generate
@@ -19,6 +20,20 @@ $ pvm copy github
 Copied password for 'github' to the clipboard (cleared in 30s).
 ```
 
+## Releases
+
+Release builds run in GitHub Actions, not on a workstation. Push a `v*` tag (or
+run the **Release** workflow manually with a tag) and CI produces the lean CLI
+tarball plus the `.deb`, `.rpm` and `.AppImage`, as a draft release:
+
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+gh workflow run release.yml -f tag=v0.2.0
+```
+
+Artifacts are unsigned for now. See [`docs/releasing.md`](docs/releasing.md) for
+the artifact list, signing secrets and the Android plan.
+
 ## Features
 
 - Argon2id key derivation, XChaCha20-Poly1305 authenticated encryption
@@ -28,40 +43,46 @@ Copied password for 'github' to the clipboard (cleared in 30s).
 - Clipboard copy with automatic clearing
 - Atomic writes, `0600` files, `0700` data directory, advisory locking
 - Desktop UI (Tauri) with multiple local accounts, each with its own vault
-- Single self-contained CLI binary; no runtime dependencies (clipboard uses `wl-copy`,
-  `xclip`, `xsel`, `pbcopy` or `clip.exe` if present)
+- One binary for both surfaces: no arguments opens the window, subcommands are the
+  CLI; `--no-default-features` drops the GUI and its toolchain entirely
+- No runtime dependencies (clipboard uses `wl-copy`, `xclip`, `xsel`, `pbcopy` or
+  `clip.exe` if present)
 
 
 ## Install
 
 ```sh
 cd ~/Projects/pvm
-cargo install --path .          # or: cargo build --release
+cargo install --path .                        # CLI + desktop window
+cargo install --path . --no-default-features  # CLI only, no GTK/WebKit
 ```
 
-The binary is `pvm`. The CLI keeps its vault at `$XDG_DATA_HOME/pvm/vault.pvm`
-(`~/.local/share/pvm/vault.pvm` by default) unless `--vault` or `PVM_VAULT`
-says otherwise.
+The binary is `pvm`. On Linux the default build needs the Tauri toolchain
+(`webkit2gtk-4.1`, `gtk3`, `libsoup3`, `librsvg`); the `--no-default-features`
+build does not link any of it. Both keep the vault at
+`$XDG_DATA_HOME/pvm/vault.pvm` (`~/.local/share/pvm/vault.pvm` by default)
+unless `--vault` or `PVM_VAULT` says otherwise.
 
-## Desktop app
+## Desktop window
 
-The Tauri app in `gui/` uses the same vault format as the CLI. Both build on the
-`pvm` library, so there is one implementation of the format, KDF and locking.
+`pvm` with no arguments opens the desktop window; `pvm gui` does the same
+explicitly. It is the same binary and the same engine as the CLI — the Tauri
+commands in `src/gui.rs` only marshal arguments — so a vault written by one
+surface is read by the other with no import step.
 
 ```sh
-cd gui
-cargo tauri dev                 # development window
+cargo run                       # development window
+cargo tauri dev                 # same, with Tauri's dev tooling
 cargo tauri build               # bundled app (deb/rpm/AppImage)
+cargo install --path . --no-default-features   # build without the window
 ```
 
 `cargo tauri` comes from `cargo install tauri-cli --locked`. The interface is
-plain HTML/CSS/JS in `gui/web`; fonts are bundled and there is no Node build
-step. To build just the binary:
+plain HTML/CSS/JS in `web/`; fonts are bundled and there is no Node build step.
+The Tauri configuration is `tauri.conf.json` at the repository root.
 
-```sh
-cargo build --release --manifest-path gui/src-tauri/Cargo.toml
-./gui/src-tauri/target/release/pvm-gui
-```
+If you would rather build the interface in another stack, `pvm-ffi` exposes the
+same engine over a small C ABI (see `crates/pvm-ffi/README.md`).
 
 The desktop app:
 
@@ -283,22 +304,41 @@ norm — a single authenticated blob is simpler and easier to verify.
 ## Development
 
 ```sh
-cargo test                                  # core + CLI
-cargo clippy --all-targets -- -D warnings
-cargo fmt --check
+cargo test --workspace                      # core + engine + CLI + FFI
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
 ```
+
+The repository is a workspace:
+
+| crate | contents |
+| --- | --- |
+| `crates/pvm-core` | PVM1 format, Argon2id/XChaCha20-Poly1305, atomic storage, generator, TOTP, clipboard |
+| `crates/pvm-engine` | accounts, unlocked session, validation, entry mutations, use cases and DTOs |
+| `crates/pvm-ffi` | C ABI (JSON in/out) for non-Rust interfaces, with C and Python smoke tests |
+| `.` (`src/`) | the `pvm` CLI: clap, prompts, tables, machine output |
+| `web/`, `tauri.conf.json`, `capabilities/`, `icons/` | the desktop window bundled into the same binary |
+
+Interfaces own presentation only. Anything that touches the vault — locking,
+sealing, name resolution, duplicate detection, account bookkeeping — must go
+through `pvm-engine`; `pvm-core` holds the cryptographic primitives underneath
+it.
 
 The suite covers the file format, tamper detection, KDF parameter validation,
 RFC 6238 TOTP vectors, generator properties, exit codes, permissions, umask
 handling, interrupted/tampered vaults, concurrent writers, and the full CLI
-lifecycle (67 tests). The Tauri backend adds seven tests covering entry-name and
-field validation, link handling, file-change detection, account identifiers, the
-account registry, and first-run migration of an existing vault into a profile
-(`cargo test --manifest-path gui/src-tauri/Cargo.toml`).
+lifecycle (67 tests in `pvm-core` + the CLI), plus 16 engine tests for accounts,
+sessions, change detection and entry CRUD, and 4 tests for the FFI dispatcher.
 
-The core lives in `src/lib.rs`; `src/main.rs` is only the CLI entry point. The
-GUI's Rust commands are in `gui/src-tauri/src/lib.rs` and its interface is in
-`gui/web/`.
+The desktop surface has no logic of its own: `src/gui.rs` (compiled under the
+default `gui` feature) holds one adapter per command, so its behaviour is
+covered by the engine suite. Its interface is plain HTML/CSS/JS in `web/` and
+its Tauri configuration is `tauri.conf.json` at the root. Build the lean CLI
+with `cargo test --workspace --no-default-features` when GTK/WebKit is not
+available.
+
+`crates/pvm-ffi/smoke/run.sh` builds the C library and drives it from C and
+Python as an end-to-end check of the ABI.
 
 For UI inspection, debug builds register `tauri-plugin-mcp-bridge` on
 `127.0.0.1:9223` for the

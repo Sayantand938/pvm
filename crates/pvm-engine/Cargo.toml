@@ -1,0 +1,12 @@
+[package]
+name = "pvm-engine"
+version.workspace = true
+edition.workspace = true
+description = "UI-agnostic engine for pvm: accounts, sessions and use cases"
+publish = false
+
+[dependencies]
+pvm-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+zeroize = { workspace = true }

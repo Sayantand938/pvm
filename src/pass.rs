@@ -1,10 +1,13 @@
-//! Master-password and entry-password prompting.
+//! Master-password and entry-password prompting for the CLI.
+//!
+//! Terminal I/O deliberately lives here and not in the engine: the desktop app
+//! passes passwords in over IPC, and the C ABI receives them in JSON.
 
 use std::io::{self, IsTerminal};
 
+use pvm_engine::validate::validate_master_password;
+use pvm_engine::{Error, Result};
 use zeroize::Zeroizing;
-
-use crate::error::{Error, Result};
 
 /// Environment variable holding the master password, for scripting and tests.
 const ENV_PASSWORD: &str = "PVM_MASTER_PASSWORD";
@@ -33,7 +36,7 @@ pub fn new_master_password() -> Result<Zeroizing<String>> {
     let first = prompt("New master password: ")?;
     let second = prompt("Repeat master password: ")?;
     if *first != *second {
-        return Err(Error::run("passwords do not match"));
+        return Err(Error::other("passwords do not match"));
     }
     validate_master(&first)?;
     Ok(first)
@@ -44,10 +47,10 @@ pub fn new_entry_password(name: &str) -> Result<String> {
     let first = prompt(&format!("Password for '{name}': "))?;
     let second = prompt("Repeat password: ")?;
     if *first != *second {
-        return Err(Error::run("passwords do not match"));
+        return Err(Error::other("passwords do not match"));
     }
     if first.is_empty() {
-        return Err(Error::run(
+        return Err(Error::other(
             "password must not be empty (use --generate for a random one)",
         ));
     }
@@ -60,25 +63,22 @@ fn env_password(variable: &str) -> Result<Option<Zeroizing<String>>> {
         Ok(value) => Ok(Some(Zeroizing::new(value))),
         Err(std::env::VarError::NotPresent) => Ok(None),
         Err(std::env::VarError::NotUnicode(_)) => {
-            Err(Error::run(format!("{variable} contains invalid UTF-8")))
+            Err(Error::other(format!("{variable} contains invalid UTF-8")))
         }
     }
 }
 
+/// Shared policy, but a bad master password is a runtime error (exit 1) in the
+/// CLI rather than a usage error, matching the historical contract.
 fn validate_master(password: &str) -> Result<()> {
-    if password.chars().count() < 8 {
-        return Err(Error::run(
-            "master password must be at least 8 characters (a long passphrase is much better)",
-        ));
-    }
-    Ok(())
+    validate_master_password(password).map_err(|error| Error::other(error.to_string()))
 }
 
 fn require_terminal(hint: &str) -> Result<()> {
     if io::stdin().is_terminal() {
         Ok(())
     } else {
-        Err(Error::run(format!(
+        Err(Error::other(format!(
             "no master password available: stdin is not a terminal; {hint}"
         )))
     }
@@ -86,6 +86,6 @@ fn require_terminal(hint: &str) -> Result<()> {
 
 fn prompt(message: &str) -> Result<Zeroizing<String>> {
     let password = rpassword::prompt_password(message)
-        .map_err(|err| Error::run(format!("could not read password: {err}")))?;
+        .map_err(|err| Error::other(format!("could not read password: {err}")))?;
     Ok(Zeroizing::new(password))
 }

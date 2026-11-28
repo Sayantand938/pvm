@@ -1,3 +1,2 @@
 /target
-/gui/src-tauri/target
-/gui/src-tauri/gen
+/gen
