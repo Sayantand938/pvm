@@ -20,6 +20,20 @@ $ pvm copy github
 Copied password for 'github' to the clipboard (cleared in 30s).
 ```
 
+## Releases
+
+Release builds run in GitHub Actions, not on a workstation. Push a `v*` tag (or
+run the **Release** workflow manually with a tag) and CI produces the lean CLI
+tarball plus the `.deb`, `.rpm` and `.AppImage`, as a draft release:
+
+```sh
+git tag v0.2.0 && git push origin v0.2.0
+gh workflow run release.yml -f tag=v0.2.0
+```
+
+Artifacts are unsigned for now. See [`docs/releasing.md`](docs/releasing.md) for
+the artifact list, signing secrets and the Android plan.
+
 ## Features
 
 - Argon2id key derivation, XChaCha20-Poly1305 authenticated encryption

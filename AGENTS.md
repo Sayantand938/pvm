@@ -117,6 +117,13 @@ export PVM_VAULT="$(mktemp -d)/vault.pvm"
 - **One binary.** The GUI must stay behind the default-on `gui` feature so
   `--no-default-features` remains a headless CLI with no GTK/WebKit link. Do not
   split the desktop app into a second crate or binary.
+- **Releases are built in CI.** `.github/workflows/release.yml` builds the CLI
+  tarball and the Linux bundles on tag pushes and manual dispatch, and opens a
+  draft release. Never add release-only build steps that only work on a
+  workstation. The version comes from the tag (rewritten into
+  `[workspace.package]` and `tauri.conf.json`), so keep those two in sync and
+  documented in `docs/releasing.md`. Artifacts are unsigned; Android signing is
+  a documented TODO, not a hidden switch.
 - **CLI is transactional, GUI is session-based.** The CLI uses
   `VaultService::{read,write,rewrite}` so read-modify-write happens under one
   exclusive lock; the desktop app uses `Engine`'s in-memory session and its

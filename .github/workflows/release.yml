@@ -1,0 +1,176 @@
+name: Release
+
+# Build distributables in CI so no release build ever runs on a workstation.
+#
+# - push a `v*` tag: build everything and open a draft GitHub release
+# - Actions → Release → Run workflow: same, for a tag you supply
+# - pull request: build the same artifacts without publishing
+#
+# Artifacts are unsigned for now. Signing (Android APK, Windows, macOS) hooks in
+# at the marked place in the desktop jobs; see docs/releasing.md.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v0.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    name: ${{ matrix.kind }} (${{ matrix.target }})
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: cli
+            target: x86_64-unknown-linux-gnu
+            # No GUI feature: does not link GTK/WebKit at all.
+            cargo_flags: --no-default-features
+            bundles: ""
+          - kind: desktop
+            target: x86_64-unknown-linux-gnu
+            cargo_flags: ""
+            bundles: "--bundles deb,rpm,appimage"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: matrix.kind == 'desktop'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libsoup-3.0-dev patchelf libfuse2 file
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.kind }}
+
+      - name: Sync the version from the tag
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "Releasing $version"
+          # Only the [workspace.package] block; packages inherit it.
+          sed -i '/^\[workspace.package\]/,/^\[/ s/^version = ".*"/version = "'"$version"'"/' Cargo.toml
+          sed -i 's/"version": ".*"/"version": "'"$version"'"/' tauri.conf.json
+          grep -n '^version' Cargo.toml
+          grep -n '"version"' tauri.conf.json
+
+      - name: Cache the Tauri CLI
+        if: matrix.kind == 'desktop'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-tauri
+          key: cargo-tauri-${{ runner.os }}-v2
+
+      - name: Install the Tauri CLI
+        if: matrix.kind == 'desktop'
+        run: cargo install tauri-cli --version "^2" --locked
+
+      # ---------------------------------------------------------------- build
+      - name: Build the lean CLI
+        if: matrix.kind == 'cli'
+        run: cargo build --release --target ${{ matrix.target }} ${{ matrix.cargo_flags }}
+
+      - name: Build the desktop bundles
+        if: matrix.kind == 'desktop'
+        run: cargo tauri build --target ${{ matrix.target }} ${{ matrix.bundles }}
+
+      # ------------------------------------------------------------ packaging
+      - name: Package the CLI
+        if: matrix.kind == 'cli'
+        run: |
+          set -eu
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/ s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          mkdir -p dist
+          stage="pvm-${version}-${{ matrix.target }}"
+          mkdir -p "dist/$stage"
+          cp "target/${{ matrix.target }}/release/pvm" "dist/$stage/pvm"
+          cp README.md "dist/$stage/"
+          (cd dist && tar -czf "$stage.tar.gz" "$stage")
+          rm -rf "dist/$stage"
+          ls -l dist
+
+      - name: Collect the desktop bundles
+        if: matrix.kind == 'desktop'
+        run: |
+          set -eu
+          mkdir -p dist
+          find "target/${{ matrix.target }}/release/bundle" -type f \
+            \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) \
+            -exec cp {} dist/ \;
+          ls -lh dist
+
+      # Signing goes here later: an Android keystore, Windows Authenticode or an
+      # Apple Developer ID step would run before the upload, and the matching
+      # tauri.conf.json signing settings are documented in docs/releasing.md.
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pvm-${{ matrix.kind }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="${{ inputs.tag }}"
+          else
+            tag="${GITHUB_REF_NAME}"
+          fi
+          echo "Publishing $tag"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            # Draft so an unsigned build is reviewed before it goes live.
+            gh release create "$tag" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$tag" \
+              --draft \
+              --generate-notes
+          fi
