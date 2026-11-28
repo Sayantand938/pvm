@@ -45,8 +45,10 @@ says otherwise.
 
 ## Desktop app
 
-The Tauri app in `gui/` uses the same vault format as the CLI. Both build on the
-`pvm` library, so there is one implementation of the format, KDF and locking.
+The Tauri app in `gui/` uses the same engine as the CLI. The business logic
+lives in the `pvm-engine` crate; the Tauri commands only marshal arguments. If
+you would rather build the interface in another stack, `pvm-ffi` exposes the
+same engine over a small C ABI (see `crates/pvm-ffi/README.md`).
 
 ```sh
 cd gui
@@ -283,22 +285,38 @@ norm — a single authenticated blob is simpler and easier to verify.
 ## Development
 
 ```sh
-cargo test                                  # core + CLI
-cargo clippy --all-targets -- -D warnings
-cargo fmt --check
+cargo test --workspace                      # core + engine + CLI + FFI
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
 ```
+
+The repository is a workspace:
+
+| crate | contents |
+| --- | --- |
+| `crates/pvm-core` | PVM1 format, Argon2id/XChaCha20-Poly1305, atomic storage, generator, TOTP, clipboard |
+| `crates/pvm-engine` | accounts, unlocked session, validation, entry mutations, use cases and DTOs |
+| `crates/pvm-ffi` | C ABI (JSON in/out) for non-Rust interfaces, with C and Python smoke tests |
+| `.` (`src/`) | the `pvm` CLI: clap, prompts, tables, machine output |
+| `gui/` | the Tauri app, excluded from the workspace so it keeps its own lockfile |
+
+Interfaces own presentation only. Anything that touches the vault — locking,
+sealing, name resolution, duplicate detection, account bookkeeping — must go
+through `pvm-engine`; `pvm-core` holds the cryptographic primitives underneath
+it.
 
 The suite covers the file format, tamper detection, KDF parameter validation,
 RFC 6238 TOTP vectors, generator properties, exit codes, permissions, umask
 handling, interrupted/tampered vaults, concurrent writers, and the full CLI
-lifecycle (67 tests). The Tauri backend adds seven tests covering entry-name and
-field validation, link handling, file-change detection, account identifiers, the
-account registry, and first-run migration of an existing vault into a profile
-(`cargo test --manifest-path gui/src-tauri/Cargo.toml`).
+lifecycle (67 tests in `pvm-core` + the CLI), plus 16 engine tests for accounts,
+sessions, change detection and entry CRUD, and 4 tests for the FFI dispatcher.
 
-The core lives in `src/lib.rs`; `src/main.rs` is only the CLI entry point. The
-GUI's Rust commands are in `gui/src-tauri/src/lib.rs` and its interface is in
-`gui/web/`.
+The Tauri crate has no logic of its own: `gui/src-tauri/src/lib.rs` holds one
+adapter per command, so its behaviour is covered by the engine suite. Its
+interface is plain HTML/CSS/JS in `gui/web/`.
+
+`crates/pvm-ffi/smoke/run.sh` builds the C library and drives it from C and
+Python as an end-to-end check of the ABI.
 
 For UI inspection, debug builds register `tauri-plugin-mcp-bridge` on
 `127.0.0.1:9223` for the

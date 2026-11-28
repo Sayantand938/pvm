@@ -1,0 +1,16 @@
+[package]
+name = "pvm-ffi"
+version.workspace = true
+edition.workspace = true
+description = "Stable C ABI over the pvm engine (JSON in, JSON out)"
+publish = false
+
+[lib]
+name = "pvm_ffi"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+pvm-engine = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+zeroize = { workspace = true }

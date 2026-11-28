@@ -4,11 +4,14 @@ Guidance for AI coding agents working in this repository.
 
 ## What this is
 
-`pvm` is a local-first, encrypted password manager. One Rust library holds the
-vault format, cryptography, storage, generator, TOTP and clipboard code. Two
-front ends build on it:
+`pvm` is a local-first, encrypted password manager. A workspace of Rust crates
+holds all behaviour, and every interface is a shell around it:
 
-- `pvm` — a clap CLI (`src/main.rs` + `src/commands.rs`)
+- `pvm-core` — vault format, cryptography, storage, generator, TOTP, clipboard
+- `pvm-engine` — accounts, unlocked session, validation, entry mutations, use
+  cases and DTOs (the crate a new UI should target)
+- `pvm-ffi` — stable C ABI (JSON in/out) for C#, Dart/Flutter, Python, C, ...
+- `.` (`pvm`) — a clap CLI (`src/main.rs` + `src/commands.rs`)
 - `pvm-gui` — a Tauri v2 desktop app (`gui/src-tauri`, UI in `gui/web`)
 
 There is no daemon, no database, no network access, and no plaintext on disk.
@@ -16,24 +19,33 @@ There is no daemon, no database, no network access, and no plaintext on disk.
 ## Layout
 
 ```
-src/
-  lib.rs          crate root; only module wiring
-  main.rs         CLI entry point (parse -> commands::run -> exit code)
-  cli.rs          clap definitions
-  commands.rs     CLI command implementations
+Cargo.toml        workspace + the `pvm` CLI package
+crates/pvm-core/
   vault.rs        PVM1 format, Argon2id, XChaCha20-Poly1305, padding
   store.rs        atomic writes, permissions, advisory flock
-  pass.rs         master/entry password prompting and env overrides
   generator.rs    password generator
   totp.rs         RFC 6238 TOTP + otpauth:// parsing + base32
   clipboard.rs    wl-copy/xclip/xsel/pbcopy/clip.exe integration
   paths.rs        XDG/tilde path resolution
   util.rs         time formatting, entry-name resolution
-tests/
-  cli.rs          CLI lifecycle/integration tests
-  edge.rs         tamper, permissions, concurrency, symlinks, unicode
-  common/         shared test harness
-gui/src-tauri/    Tauri backend (commands in src/lib.rs)
+  error.rs        error taxonomy (Usage / Auth / Run)
+crates/pvm-engine/
+  engine.rs       Engine: accounts, session, every use case
+  service.rs      VaultService: transactional read/write for stateless CLIs
+  accounts.rs     accounts.json, profile migration
+  session.rs      unlocked vault + fingerprint (change detection)
+  mutate.rs       insert / replace / remove rules
+  validate.rs     names, identifiers, master passwords, URLs
+  types.rs        camelCase DTOs shared by Tauri and the C ABI
+  launcher.rs     opening http/https links
+crates/pvm-ffi/   C ABI (cdylib + staticlib), include/pvm.h, smoke tests
+src/
+  main.rs         CLI entry point (parse -> commands::run -> exit code)
+  cli.rs          clap definitions
+  commands.rs     CLI presentation over VaultService
+  pass.rs         password prompting and env overrides
+tests/            CLI integration tests (same package as the binary)
+gui/src-tauri/    Tauri adapters (one per engine use case)
 gui/web/          plain HTML/CSS/JS front end (no Node build step)
 docs/             screenshots referenced by README
 ```
@@ -43,9 +55,15 @@ docs/             screenshots referenced by README
 From the repository root:
 
 ```sh
-PVM_TEST_FAST_KDF=1 cargo test
-cargo clippy --all-targets -- -D warnings
-cargo fmt --check
+PVM_TEST_FAST_KDF=1 cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+```
+
+C ABI smoke tests (C and Python, against the real shared library):
+
+```sh
+crates/pvm-ffi/smoke/run.sh
 ```
 
 Debug builds honor `PVM_TEST_FAST_KDF=1` (8 MiB / 1 iteration) so integration
@@ -80,9 +98,21 @@ export PVM_VAULT="$(mktemp -d)/vault.pvm"
 
 ## Invariants — do not break these
 
-- **One implementation.** The CLI and GUI must call the `pvm` library. Never
-  duplicate crypto, KDF, file-format, generator or TOTP logic in
-  `gui/src-tauri`.
+- **One implementation.** Crypto, KDF, file format, generator and TOTP live in
+  `pvm-core`; accounts, sessions, locking policy, validation and entry mutation
+  live in `pvm-engine`. Never duplicate either in `src/`, `gui/src-tauri` or
+  `pvm-ffi`: those are presentation and marshalling only.
+- **Engine is the product boundary.** A new interface (C#, Flutter, web) must be
+  able to use `pvm-engine` or the `pvm-ffi` C ABI without reading `src/`. If a
+  use case needs logic that is not in the engine yet, add it there first.
+- **FFI stability.** `pvm_call` request/response JSON and the `pvm.h` symbols are
+  a public contract. Bump `ABI_VERSION` for incompatible changes and keep replies
+  free of secrets that the operation does not need. `pvm_call` must never return
+  NULL, including on panic.
+- **CLI is transactional, GUI is session-based.** The CLI uses
+  `VaultService::{read,write,rewrite}` so read-modify-write happens under one
+  exclusive lock; the desktop app uses `Engine`'s in-memory session and its
+  fingerprint check. Do not move one model into the other.
 - **Format.** PVM1 is: magic `PVM1`; Argon2 m/t/p costs (LE u32); 16-byte salt;
   24-byte nonce; ciphertext + 16-byte tag. The whole clear-text header is AEAD
   associated data. The JSON payload is padded with spaces to a 4 KiB multiple.
@@ -118,7 +148,8 @@ export PVM_VAULT="$(mktemp -d)/vault.pvm"
   `-D warnings`.
 - User-facing errors are lowercase sentence fragments in the CLI
   (`Error::usage` / `Error::run`) and capitalized sentences in the GUI.
-- Keep validation in shared helpers (`normalize_name`, `clean`,
+- Keep validation in shared helpers (`pvm_engine::validate::{normalize_name,
+  clean, normalize_identifier, validate_master_password, validate_url}`,
   `totp::normalize`) instead of re-implementing it per command. If PLAN.md's
   case-insensitive uniqueness fix lands, use the shared `ci_conflict` helper.
 - Prefer adding regression tests with every bug fix. Unix-only tests use

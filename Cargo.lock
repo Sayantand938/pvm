@@ -357,15 +357,46 @@ dependencies = [
 name = "pvm"
 version = "0.1.0"
 dependencies = [
- "argon2",
- "chacha20poly1305",
  "clap",
- "hmac",
- "rand",
+ "pvm-core",
+ "pvm-engine",
  "rpassword",
  "serde",
  "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "pvm-core"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "chacha20poly1305",
+ "hmac",
+ "rand",
+ "serde",
+ "serde_json",
  "sha1",
+ "zeroize",
+]
+
+[[package]]
+name = "pvm-engine"
+version = "0.1.0"
+dependencies = [
+ "pvm-core",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "pvm-ffi"
+version = "0.1.0"
+dependencies = [
+ "pvm-engine",
+ "serde",
+ "serde_json",
  "zeroize",
 ]
 

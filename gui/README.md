@@ -1,13 +1,14 @@
 # pvm desktop
 
-A Tauri v2 window around the `pvm` crate. The Rust side reuses the CLI's vault
-format, cryptography, generator and TOTP implementation; the UI is plain
-HTML/CSS/JS with no Node build step.
+A Tauri v2 window around the `pvm-engine` crate. Each Rust command is a thin
+adapter: the engine owns accounts, sessions, locking, validation and entry
+mutations, so this crate contains no vault logic. The UI is plain HTML/CSS/JS
+with no Node build step.
 
 ```sh
 cargo tauri dev     # development window
 cargo tauri build   # bundled app
-cargo test --manifest-path src-tauri/Cargo.toml   # backend unit tests
+cargo test --manifest-path src-tauri/Cargo.toml   # compiles the adapters
 ```
 
 `cargo tauri` comes from `cargo install tauri-cli --locked`. Without it you can
@@ -19,9 +20,9 @@ cargo run --manifest-path src-tauri/Cargo.toml
 
 ## Layout
 
-- `src-tauri/src/lib.rs` — Tauri commands: accounts, unlock, lock, list, get,
-  save, delete, rekey, generate, TOTP, clipboard, open URL. Decrypted vaults live
-  only in this process while unlocked.
+- `src-tauri/src/lib.rs` — one Tauri command per engine use case (accounts,
+  unlock, lock, list, get, save, delete, rekey, generate, TOTP, clipboard, open
+  URL). Decrypted vaults live only in this process while unlocked.
 - `src-tauri/tauri.conf.json` — window, CSP, bundle metadata.
 - `web/` — interface, bundled fonts and icons.
 
@@ -42,5 +43,11 @@ address or username and has its own vault and master password.
 The CLI has no account picker; use `pvm --vault <path>` with a profile path copied
 from the app's settings.
 
-The app remembers the vault's fingerprint at unlock and refuses to save if
+The engine remembers the vault's fingerprint at unlock and refuses to save if
 another process replaced the file in the meantime.
+
+## Reusing this backend elsewhere
+
+The same engine is available over a C ABI (`crates/pvm-ffi`), so a Flutter or C#
+interface can be built against the identical behaviour instead of reimplementing
+the vault.

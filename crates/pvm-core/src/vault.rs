@@ -217,7 +217,7 @@ impl VaultFile {
                     },
                 )
                 .map_err(|_| {
-                    Error::run("could not decrypt vault: wrong master password or corrupted file")
+                    Error::auth("could not decrypt vault: wrong master password or corrupted file")
                 })?,
         );
         let vault = serde_json::from_slice(plaintext.as_slice())

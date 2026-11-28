@@ -4,6 +4,11 @@ Status: **proposed — not started**
 Date: 2026-11-26
 Baseline: `fb9292b` (initial commit), working tree clean
 
+> Layout note (engine split): the core moved to `crates/pvm-core/` and the
+> CLI's vault plumbing to `crates/pvm-engine/`. Line references below predate
+> that move; the defects themselves are still open. `src/commands.rs` is now
+> presentation over `VaultService`.
+
 ## Status snapshot
 
 The code compiles, is clean under clippy/fmt, and its test suites pass:
