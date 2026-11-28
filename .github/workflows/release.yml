@@ -118,10 +118,15 @@ jobs:
         if: matrix.kind == 'desktop'
         run: |
           set -eu
+          bundle="target/${{ matrix.target }}/release/bundle"
           mkdir -p dist
-          find "target/${{ matrix.target }}/release/bundle" -type f \
-            \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) \
-            -exec cp {} dist/ \;
+          # Copy only the packages Tauri produced. The AppImage bundler also
+          # leaves its own linuxdeploy tools in that directory; they are build
+          # machinery, not release assets.
+          cp "$bundle"/deb/*.deb dist/
+          cp "$bundle"/rpm/*.rpm dist/
+          find "$bundle/appimage" -maxdepth 1 -type f \
+            -name '*.AppImage' ! -name 'linuxdeploy*' -exec cp {} dist/ \;
           ls -lh dist
 
       # Signing goes here later: an Android keystore, Windows Authenticode or an
