@@ -35,6 +35,10 @@ pub fn run(cli: Cli) -> Result<()> {
         Command::Generate(args) => cmd_generate(args),
         Command::Totp(args) => cmd_totp(&path, args),
         Command::Info => cmd_info(&path),
+        Command::Gui => {
+            crate::gui::launch();
+            Ok(())
+        }
     }
 }
 

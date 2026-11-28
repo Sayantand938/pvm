@@ -11,15 +11,20 @@ holds all behaviour, and every interface is a shell around it:
 - `pvm-engine` — accounts, unlocked session, validation, entry mutations, use
   cases and DTOs (the crate a new UI should target)
 - `pvm-ffi` — stable C ABI (JSON in/out) for C#, Dart/Flutter, Python, C, ...
-- `.` (`pvm`) — a clap CLI (`src/main.rs` + `src/commands.rs`)
-- `pvm-gui` — a Tauri v2 desktop app (`gui/src-tauri`, UI in `gui/web`)
+- `.` (`pvm`) — one binary with two surfaces: the Tauri window (`src/gui.rs`,
+  compiled under the default `gui` feature) and the clap CLI (`src/commands.rs`)
 
 There is no daemon, no database, no network access, and no plaintext on disk.
 
 ## Layout
 
 ```
-Cargo.toml        workspace + the `pvm` CLI package
+Cargo.toml        workspace + the `pvm` package (CLI + window)
+build.rs          runs `tauri_build` only when the `gui` feature is on
+tauri.conf.json   window, CSP, bundle metadata
+capabilities/     Tauri permissions (core:default + debug MCP bridge)
+icons/            bundle icons
+web/              plain HTML/CSS/JS interface (no Node build step)
 crates/pvm-core/
   vault.rs        PVM1 format, Argon2id, XChaCha20-Poly1305, padding
   store.rs        atomic writes, permissions, advisory flock
@@ -40,13 +45,12 @@ crates/pvm-engine/
   launcher.rs     opening http/https links
 crates/pvm-ffi/   C ABI (cdylib + staticlib), include/pvm.h, smoke tests
 src/
-  main.rs         CLI entry point (parse -> commands::run -> exit code)
-  cli.rs          clap definitions
+  main.rs         no arguments -> window, otherwise clap -> commands::run
+  cli.rs          clap definitions (includes `gui`)
   commands.rs     CLI presentation over VaultService
+  gui.rs          Tauri adapters behind `#[cfg(feature = "gui")]`
   pass.rs         password prompting and env overrides
 tests/            CLI integration tests (same package as the binary)
-gui/src-tauri/    Tauri adapters (one per engine use case)
-gui/web/          plain HTML/CSS/JS front end (no Node build step)
 docs/             screenshots referenced by README
 ```
 
@@ -70,16 +74,17 @@ Debug builds honor `PVM_TEST_FAST_KDF=1` (8 MiB / 1 iteration) so integration
 tests run in seconds. Release builds ignore it and always use production KDF
 parameters.
 
-GUI backend:
+The desktop window is part of the same package, so the commands above cover it.
+On a machine without GTK/WebKit, build and test the lean CLI instead:
 
 ```sh
-cargo test --manifest-path gui/src-tauri/Cargo.toml
-cargo clippy --manifest-path gui/src-tauri/Cargo.toml --all-targets -- -D warnings
-cargo fmt --manifest-path gui/src-tauri/Cargo.toml --check
+cargo check --no-default-features
+PVM_TEST_FAST_KDF=1 cargo test --workspace --no-default-features
+cargo clippy --no-default-features --all-targets -- -D warnings
 ```
 
-Running the desktop app needs `cargo tauri` (from `cargo install tauri-cli
---locked`) and, on Linux, `webkit2gtk-4.1`, `gtk3`, `libsoup3`, `librsvg`.
+Running the window needs `cargo tauri` (from `cargo install tauri-cli --locked`)
+and, on Linux, `webkit2gtk-4.1`, `gtk3`, `libsoup3`, `librsvg`.
 
 Debug builds also register `tauri-plugin-mcp-bridge` on `127.0.0.1:9223` for
 the [Tauri MCP server](https://github.com/hypothesi/mcp-server-tauri), used for
@@ -100,8 +105,8 @@ export PVM_VAULT="$(mktemp -d)/vault.pvm"
 
 - **One implementation.** Crypto, KDF, file format, generator and TOTP live in
   `pvm-core`; accounts, sessions, locking policy, validation and entry mutation
-  live in `pvm-engine`. Never duplicate either in `src/`, `gui/src-tauri` or
-  `pvm-ffi`: those are presentation and marshalling only.
+  live in `pvm-engine`. Never duplicate either in `src/` or `pvm-ffi`: those are
+  presentation and marshalling only.
 - **Engine is the product boundary.** A new interface (C#, Flutter, web) must be
   able to use `pvm-engine` or the `pvm-ffi` C ABI without reading `src/`. If a
   use case needs logic that is not in the engine yet, add it there first.
@@ -109,6 +114,9 @@ export PVM_VAULT="$(mktemp -d)/vault.pvm"
   a public contract. Bump `ABI_VERSION` for incompatible changes and keep replies
   free of secrets that the operation does not need. `pvm_call` must never return
   NULL, including on panic.
+- **One binary.** The GUI must stay behind the default-on `gui` feature so
+  `--no-default-features` remains a headless CLI with no GTK/WebKit link. Do not
+  split the desktop app into a second crate or binary.
 - **CLI is transactional, GUI is session-based.** The CLI uses
   `VaultService::{read,write,rewrite}` so read-modify-write happens under one
   exclusive lock; the desktop app uses `Engine`'s in-memory session and its

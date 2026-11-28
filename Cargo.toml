@@ -5,6 +5,13 @@ edition.workspace = true
 description = "A small, local-first password manager encrypted with XChaCha20-Poly1305"
 categories = ["command-line-utilities", "cryptography"]
 keywords = ["password-manager", "cli", "encryption", "totp"]
+build = "build.rs"
+
+[features]
+default = ["gui"]
+# The desktop window. `--no-default-features` builds a lean, headless CLI that
+# does not link GTK/WebKit.
+gui = ["dep:tauri", "dep:tauri-plugin-mcp-bridge"]
 
 [workspace]
 members = ["crates/pvm-core", "crates/pvm-engine", "crates/pvm-ffi"]
@@ -39,8 +46,19 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 zeroize = { workspace = true }
 
+tauri = { version = "2.12.7", optional = true, features = [] }
+# Debug-only MCP bridge used by @hypothesi/tauri-mcp-server for UI inspection.
+tauri-plugin-mcp-bridge = { version = "0.13.2", optional = true }
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
 [dev-dependencies]
 serde_json = { workspace = true }
+
+[[bin]]
+name = "pvm"
+path = "src/main.rs"
 
 [profile.release]
 lto = true

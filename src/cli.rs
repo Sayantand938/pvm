@@ -50,6 +50,8 @@ pub enum Command {
     Totp(TotpArgs),
     /// Show vault metadata without unlocking it
     Info,
+    /// Open the desktop window
+    Gui,
 }
 
 /// A field of an entry.

@@ -4,17 +4,18 @@ Status: **proposed — not started**
 Date: 2026-11-26
 Baseline: `fb9292b` (initial commit), working tree clean
 
-> Layout note (engine split): the core moved to `crates/pvm-core/` and the
-> CLI's vault plumbing to `crates/pvm-engine/`. Line references below predate
-> that move; the defects themselves are still open. `src/commands.rs` is now
-> presentation over `VaultService`.
+> Layout note (engine split): the core moved to `crates/pvm-core/`, the CLI's
+> vault plumbing to `crates/pvm-engine/`, and the desktop window into `src/gui.rs`
+> behind the default `gui` feature (one `pvm` binary for both surfaces). Line
+> references below predate the move; the defects themselves are still open.
+> `src/commands.rs` is now presentation over `VaultService`.
 
 ## Status snapshot
 
 The code compiles, is clean under clippy/fmt, and its test suites pass:
 
 - Core + CLI + edge: **67 tests pass** (`PVM_TEST_FAST_KDF=1 cargo test`)
-- GUI backend: **7 tests pass** (`cargo test --manifest-path gui/src-tauri/Cargo.toml`)
+- Desktop window: no tests of its own; its behaviour is covered by the engine suite
 - `cargo clippy --all-targets -- -D warnings` (both crates): clean
 - `cargo fmt --check` (both crates): clean
 - Manual CLI/clipboard/permission checks behaved as documented.
@@ -263,7 +264,7 @@ pub fn ci_conflict<'a>(
 - `cmd_edit` rename (`src/commands.rs:424`): replace `contains_key(&final_name)`
   with `ci_conflict(..., &final_name, Some(&name))`. This also handles legacy
   vaults that already contain case variants.
-- GUI `save_entry` (`gui/src-tauri/src/lib.rs:772-777`): replace both exact
+- GUI `save_entry` (now `crates/pvm-engine/src/engine.rs`, `Engine::save_entry`): replace both exact
   checks with one `ci_conflict(&entries, &name, Some(&key))`.
 - Leave `util::resolve` as is — existing vaults with variants remain readable;
   only creating new collisions is blocked.
@@ -304,13 +305,9 @@ One commit per item, in this order: **A → B → C → D → E (optional)**; fo
 into the relevant commit. Run focused tests after each, full matrix at the end.
 
 ```sh
-PVM_TEST_FAST_KDF=1 cargo test
-cargo clippy --all-targets -- -D warnings
-cargo fmt --check
-
-cargo test --manifest-path gui/src-tauri/Cargo.toml
-cargo clippy --manifest-path gui/src-tauri/Cargo.toml --all-targets -- -D warnings
-cargo fmt --manifest-path gui/src-tauri/Cargo.toml --check
+PVM_TEST_FAST_KDF=1 cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
 ```
 
 Create a throwaway vault for each manual check, e.g.:
