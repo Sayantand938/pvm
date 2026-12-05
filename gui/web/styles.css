@@ -1,31 +1,9 @@
-@font-face {
-  font-family: "Instrument Sans";
-  src: url("./fonts/instrument-sans.woff2") format("woff2");
-  font-weight: 400 600;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Instrument Serif";
-  src: url("./fonts/instrument-serif.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Instrument Serif";
-  src: url("./fonts/instrument-serif-italic.woff2") format("woff2");
-  font-weight: 400;
-  font-style: italic;
-  font-display: swap;
-}
-
+/* JetBrains Mono (variable, 400-800) is the only typeface: one small local
+   file, preloaded from index.html. */
 @font-face {
   font-family: "JetBrains Mono";
   src: url("./fonts/jetbrains-mono.woff2") format("woff2");
-  font-weight: 400 500;
+  font-weight: 400 800;
   font-style: normal;
   font-display: swap;
 }
@@ -46,9 +24,13 @@
   --brass-ink: #211a0e;
   --rust: #cf7a63;
   --sage: #9ab7a0;
-  --font-ui: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-ui: var(--font-mono);
+  --font-display: var(--font-mono);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   color-scheme: dark;
 }
 
@@ -61,6 +43,11 @@ body {
   height: 100%;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
   background:
@@ -68,10 +55,15 @@ body {
     var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.5;
+  /* Ligatures would merge characters such as "->" or "!=" inside passwords. */
+  font-variant-ligatures: none;
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
   overflow: hidden;
 }
 
@@ -93,6 +85,16 @@ textarea {
 
 button {
   cursor: pointer;
+  touch-action: manipulation;
+}
+
+button,
+input,
+textarea {
+  font-variant-ligatures: none;
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
 }
 
 :focus-visible {
@@ -121,6 +123,7 @@ button {
 
 #app {
   height: 100%;
+  height: 100dvh;
 }
 
 .muted {
@@ -129,7 +132,6 @@ button {
 
 .mono {
   font-family: var(--font-mono);
-  font-size: 12.5px;
 }
 
 /* ---------------------------------------------------------------- controls */
@@ -261,7 +263,7 @@ button {
   background: #0d1210;
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.4;
 }
 
@@ -312,16 +314,17 @@ button {
   align-items: center;
   gap: 9px;
   font-family: var(--font-display);
-  font-size: 28px;
+  font-size: 22px;
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.04em;
 }
 
 .wordmark-sub {
   margin: 0;
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.01em;
 }
 
@@ -334,17 +337,17 @@ button {
 .unlock-copy h1 {
   margin: 0 0 26px;
   font-family: var(--font-display);
-  font-size: clamp(46px, 5.2vw, 66px);
-  font-weight: 400;
-  line-height: 0.97;
-  letter-spacing: -0.018em;
+  font-size: clamp(30px, 3.7vw, 46px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.05em;
 }
 
 .unlock-copy p {
   max-width: 37ch;
   margin: 0;
   color: var(--text-2);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.65;
 }
 
@@ -376,7 +379,7 @@ button {
 .spec-row span:last-child {
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   text-align: right;
 }
 
@@ -387,7 +390,7 @@ button {
   margin-top: 26px;
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .unlock-right {
@@ -408,16 +411,18 @@ button {
   margin: 0 0 10px;
   color: var(--brass);
   font-size: 12px;
-  letter-spacing: 0.005em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .unlock-form h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 38px;
-  font-weight: 400;
-  line-height: 1.05;
-  letter-spacing: -0.012em;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
 }
 
 .form-sub {
@@ -514,7 +519,7 @@ button {
   margin-top: 7px;
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .form-error {
@@ -594,7 +599,8 @@ button {
   background: #1a221d;
   color: var(--brass);
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 15px;
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -650,7 +656,7 @@ button {
 
 .meta-line {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.6;
 }
 
@@ -665,7 +671,7 @@ button {
 .path-line > span {
   flex: none;
   color: var(--text-3);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .path-line code {
@@ -673,7 +679,7 @@ button {
   overflow: hidden;
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -714,9 +720,10 @@ button {
   align-items: center;
   gap: 8px;
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 20px;
+  font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.04em;
 }
 
 .account-line {
@@ -727,7 +734,7 @@ button {
   margin-top: 4px;
   overflow: hidden;
   color: var(--text-3);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.3;
   white-space: nowrap;
 }
@@ -835,6 +842,13 @@ button {
   margin: 2px -4px 0;
   padding: 0 4px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.entry-row {
+  /* Skip layout and paint for rows scrolled far out of view. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
 }
 
 .entry-row {
@@ -871,7 +885,8 @@ button {
   background: #1a221d;
   color: var(--brass);
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -927,14 +942,14 @@ button {
   min-width: 0;
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .foot-format {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 /* ------------------------------------------------------------------ detail */
@@ -942,6 +957,7 @@ button {
 .main {
   min-width: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: radial-gradient(900px 520px at 82% -18%, rgba(44, 58, 49, 0.18), transparent 62%);
   outline: none;
 }
@@ -968,10 +984,10 @@ button {
   margin: 0;
   overflow-wrap: anywhere;
   font-family: var(--font-display);
-  font-size: 44px;
-  font-weight: 400;
-  line-height: 1.02;
-  letter-spacing: -0.014em;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.045em;
 }
 
 .entry-url {
@@ -1058,8 +1074,8 @@ button.entry-url:hover {
 
 .secret {
   font-family: var(--font-mono);
-  font-size: 14px;
-  letter-spacing: 0.09em;
+  font-size: 13.5px;
+  letter-spacing: 0.06em;
   overflow-wrap: anywhere;
 }
 
@@ -1087,9 +1103,10 @@ button.entry-url:hover {
 .totp-code {
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 27px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
   line-height: 1.15;
   white-space: nowrap;
 }
@@ -1097,7 +1114,7 @@ button.entry-url:hover {
 .totp-remaining {
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .totp-ring {
@@ -1144,17 +1161,21 @@ button.entry-url:hover {
   border-top: 1px solid var(--line-soft);
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 /* ------------------------------------------------------------------- empty */
+
+.pane-nav {
+  display: none;
+}
 
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: calc(100vh - 40px);
+  min-height: 100%;
   padding: 48px;
   text-align: center;
   animation: fade 220ms ease both;
@@ -1172,9 +1193,9 @@ button.entry-url:hover {
 .empty h2 {
   margin: 22px 0 8px;
   font-family: var(--font-display);
-  font-size: 34px;
-  font-weight: 400;
-  letter-spacing: -0.01em;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
 }
 
 .empty p {
@@ -1203,10 +1224,10 @@ button.entry-url:hover {
 .editor-head h1 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 38px;
-  font-weight: 400;
-  line-height: 1.05;
-  letter-spacing: -0.012em;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
 }
 
 .editor-sub {
@@ -1335,9 +1356,7 @@ button.entry-url:hover {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(4, 7, 6, 0.68);
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
+  background: rgba(4, 7, 6, 0.8);
   animation: fade 150ms ease both;
 }
 
@@ -1364,10 +1383,10 @@ button.entry-url:hover {
 .modal-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 400;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
 
@@ -1427,7 +1446,7 @@ button.entry-url:hover {
   margin: 0;
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
@@ -1478,7 +1497,7 @@ button.entry-url:hover {
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 14px;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   line-height: 1.5;
 }
 
@@ -1500,7 +1519,7 @@ button.entry-url:hover {
 .range-row span:last-child {
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .range {
@@ -1530,7 +1549,7 @@ button.entry-url:hover {
   gap: 12px;
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .entropy-bar {
@@ -1616,8 +1635,9 @@ button.entry-url:hover {
 .fatal h1 {
   margin: 20px 0 8px;
   font-family: var(--font-display);
-  font-size: 32px;
-  font-weight: 400;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
 }
 
 .fatal p {
@@ -1649,18 +1669,18 @@ button.entry-url:hover {
   }
 
   .unlock-left {
-    padding: 26px 32px 22px;
+    padding: calc(24px + var(--safe-top)) 32px 22px;
     border-right: 0;
     border-bottom: 1px solid var(--line-soft);
   }
 
   .unlock-copy {
-    padding: 26px 0 6px;
+    padding: 24px 0 4px;
   }
 
   .unlock-copy h1 {
-    margin-bottom: 14px;
-    font-size: 42px;
+    margin-bottom: 0;
+    font-size: 32px;
   }
 
   .unlock-copy p,
@@ -1671,13 +1691,13 @@ button.entry-url:hover {
   }
 
   .unlock-right {
-    padding: 30px 32px 44px;
+    padding: 30px 32px calc(44px + var(--safe-bottom));
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 860px) and (min-width: 721px) {
   .shell {
-    grid-template-columns: 248px minmax(0, 1fr);
+    grid-template-columns: 264px minmax(0, 1fr);
   }
 
   .sidebar {
@@ -1687,20 +1707,373 @@ button.entry-url:hover {
 
   .detail,
   .editor {
-    padding: 34px 26px 56px;
+    padding: 36px 28px 56px;
   }
 
   .field-row {
-    grid-template-columns: 96px minmax(0, 1fr) auto;
+    grid-template-columns: 104px minmax(0, 1fr) auto;
     gap: 12px;
   }
 
   .form-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Phones (and narrow windows): one pane at a time. The shell's data-pane
+   attribute says whether the entry list or the selected entry is showing. */
+@media (max-width: 720px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shell[data-pane="list"] > .main,
+  .shell[data-pane="main"] > .sidebar {
+    display: none;
+  }
+
+  .sidebar {
+    gap: 10px;
+    padding: calc(14px + var(--safe-top)) calc(12px + var(--safe-right)) calc(8px + var(--safe-bottom))
+      calc(12px + var(--safe-left));
+    border-right: 0;
+    background: var(--bg);
+  }
+
+  .main {
+    padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+    background: var(--bg);
+  }
+
+  .pane-nav {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    margin: 0 -18px 18px;
+    padding: calc(8px + var(--safe-top)) 12px 8px;
+    border-bottom: 1px solid var(--line-soft);
+    background: rgba(11, 15, 13, 0.96);
+  }
+
+  .btn.back-btn {
+    margin-left: -4px;
+    border-color: transparent;
+    color: var(--text-2);
+  }
+
+  .detail,
+  .editor {
+    max-width: none;
+    padding: 0 18px 40px;
+  }
+
+  .detail-head {
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+
+  .detail-identity {
+    flex: 1 1 220px;
+  }
 
   .entry-title {
-    font-size: 34px;
+    font-size: 24px;
+  }
+
+  .entry-url {
+    max-width: 100%;
+  }
+
+  .fields {
+    margin-top: 22px;
+  }
+
+  .field-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "label label"
+      "value actions";
+    gap: 6px 10px;
+    align-items: center;
+    padding: 13px 0;
+  }
+
+  .field-label {
+    grid-area: label;
+    padding-top: 0;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .field-value {
+    grid-area: value;
+  }
+
+  .field-actions {
+    grid-area: actions;
+    align-self: start;
+  }
+
+  .totp-panel {
+    gap: 12px;
+    padding: 10px 14px;
+  }
+
+  .totp-code {
+    font-size: 22px;
+  }
+
+  .detail-meta {
+    margin-top: 24px;
+  }
+
+  .editor-head h1 {
+    font-size: 22px;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    margin-top: 22px;
+  }
+
+  .form-grid textarea {
+    min-height: 120px;
+  }
+
+  .form-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    flex-wrap: wrap;
+    margin: 22px -18px 0;
+    padding: 12px 18px calc(12px + var(--safe-bottom));
+    background: rgba(11, 15, 13, 0.96);
+  }
+
+  .form-foot .form-error {
+    flex: 1 0 100%;
+  }
+
+  .form-foot .btn {
+    flex: 1 1 0;
+  }
+
+  .empty {
+    padding: 32px 20px;
+  }
+
+  .empty h2 {
+    font-size: 20px;
+  }
+
+  .search .kbd,
+  .new-btn .kbd {
+    display: none;
+  }
+
+  .search input {
+    padding-right: 12px;
+  }
+
+  /* Modals become bottom sheets. */
+  .backdrop {
+    place-items: end stretch;
+    padding: calc(12px + var(--safe-top)) 0 0;
+  }
+
+  .modal {
+    width: 100%;
+    max-height: calc(100dvh - 12px - var(--safe-top));
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 16px 16px 0 0;
+  }
+
+  .modal-head {
+    padding: 18px 18px 0;
+  }
+
+  .modal-body {
+    padding: 14px 18px;
+  }
+
+  .modal-actions {
+    padding: 4px 18px calc(16px + var(--safe-bottom));
+  }
+
+  .modal-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .info-row {
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .toasts {
+    right: calc(12px + var(--safe-right));
+    bottom: calc(12px + var(--safe-bottom));
+    left: calc(12px + var(--safe-left));
+    width: auto;
+  }
+
+  .unlock {
+    overflow-y: auto;
+  }
+
+  .unlock-left {
+    padding: calc(16px + var(--safe-top)) 20px 14px;
+    background: var(--bg-elev);
+  }
+
+  .unlock-copy {
+    display: none;
+  }
+
+  .wordmark-sub {
+    display: none;
+  }
+
+  .unlock-right {
+    grid-template-rows: auto;
+    align-content: start;
+    overflow: visible;
+    padding: 26px calc(20px + var(--safe-right)) calc(32px + var(--safe-bottom)) calc(20px + var(--safe-left));
+  }
+
+  .unlock-form {
+    grid-row: auto;
+  }
+
+  .unlock-form h2 {
+    font-size: 22px;
+  }
+
+  .form-sub {
+    margin-bottom: 20px;
+  }
+
+  .fatal {
+    padding: 28px 20px;
+  }
+}
+
+/* Touch screens: no hover, so actions stay visible, and every target is at
+   least ~40px. Inputs use 15px text so they stay readable on phones. */
+@media (pointer: coarse) {
+  .btn {
+    height: 44px;
+  }
+
+  .btn.small {
+    height: 38px;
+    padding: 0 13px;
+  }
+
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .copy-btn {
+    opacity: 1;
+  }
+
+  /* Touch leaves :hover stuck on the last tapped row. */
+  .entry-row:not(.active):hover {
+    background: transparent;
+  }
+
+  .kbd {
+    display: none;
+  }
+
+  .input-wrap input {
+    height: 48px;
+    font-size: 15px;
+  }
+
+  .input-action {
+    width: 38px;
+    height: 38px;
+  }
+
+  .search input,
+  .new-btn {
+    height: 44px;
+  }
+
+  .search input {
+    padding-right: 12px;
+    font-size: 15px;
+  }
+
+  .new-btn {
+    font-size: 13.5px;
+  }
+
+  .entry-row {
+    padding: 11px 10px;
+  }
+
+  .entry-name {
+    font-size: 14px;
+  }
+
+  .entry-sub {
+    font-size: 12px;
+  }
+
+  .form-grid input {
+    height: 46px;
+    font-size: 15px;
+  }
+
+  .form-grid input.mono-input,
+  .form-grid textarea {
+    font-size: 15px;
+  }
+
+  .secret-field input {
+    padding-right: 150px;
+  }
+
+  .secret-field .secret-actions {
+    top: 5px;
+    right: 5px;
+  }
+
+  .secret-field .btn {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  .secret-field .secret-toggle {
+    width: 36px;
+    height: 36px;
+  }
+
+  .check-row {
+    min-height: 40px;
+  }
+
+  .check-row input {
+    width: 20px;
+    height: 20px;
+  }
+
+  .range {
+    height: 32px;
+  }
+
+  .link-btn {
+    min-height: 40px;
+    margin-top: 8px;
   }
 }
 

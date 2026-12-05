@@ -8,6 +8,9 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const MOD = isMac ? "⌘" : "Ctrl";
 const IDLE_MS = 5 * 60 * 1000;
 const CLIPBOARD_SECONDS = 30;
+const compactQuery = window.matchMedia("(max-width: 720px)");
+const coarsePointer = window.matchMedia("(pointer: coarse)");
+const MASK = "••••••••••••";
 
 const ICONS = {
   lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
@@ -55,9 +58,14 @@ const state = {
   dirty: false,
   editorInitial: null,
   totpTimer: null,
+  totpTick: null,
   idleTimer: null,
   modal: null,
   el: null,
+  pane: "list",
+  rows: new Map(),
+  listSource: null,
+  lastActivity: 0,
 };
 
 // ------------------------------------------------------------------ helpers
@@ -83,21 +91,42 @@ function h(tag, attrs = {}, ...children) {
   return node;
 }
 
+// Static SVG markup is parsed once per (name, size) and cloned afterwards.
+const svgCache = new Map();
+
+function cachedSvg(key, className, markup) {
+  let template = svgCache.get(key);
+  if (!template) {
+    template = h("span", { class: className, "aria-hidden": "true" });
+    template.innerHTML = markup;
+    svgCache.set(key, template);
+  }
+  return template.cloneNode(true);
+}
+
 function icon(name, size = 16) {
-  const span = h("span", { class: "icon", "aria-hidden": "true" });
-  span.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ""}</svg>`;
-  return span;
+  return cachedSvg(
+    `icon:${name}:${size}`,
+    "icon",
+    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ""}</svg>`,
+  );
 }
 
 function seal(size = 40) {
-  const span = h("span", { class: "seal", "aria-hidden": "true" });
-  span.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
+  return cachedSvg(
+    `seal:${size}`,
+    "seal",
+    `<svg width="${size}" height="${size}" viewBox="0 0 64 64" fill="none">
     <circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="2"/>
     <circle cx="32" cy="32" r="21" stroke="currentColor" stroke-width="0.6" opacity=".42"/>
     <circle cx="32" cy="29" r="6.4" fill="currentColor"/>
     <path d="M32 33.5 35 44a3.4 3.4 0 0 1-6 0z" fill="currentColor"/>
-  </svg>`;
-  return span;
+  </svg>`,
+  );
+}
+
+function isCompact() {
+  return compactQuery.matches;
 }
 
 function invoke(command, args = {}) {
@@ -1059,15 +1088,17 @@ async function enterVault() {
   state.entry = null;
   state.revealed = false;
   state.dirty = false;
+  state.pane = "list";
 
   renderShell();
   if (state.entries.length) {
-    await selectEntry(state.entries[0].name, { focus: false });
+    await selectEntry(state.entries[0].name, { focus: false, show: false });
   } else {
     renderDetail();
   }
   resetIdle();
-  if (state.el && state.el.search) state.el.search.focus();
+  // On touch devices focusing the search box would pop up the keyboard.
+  if (state.el && state.el.search && !coarsePointer.matches) state.el.search.focus();
 }
 
 function renderShell() {
@@ -1174,7 +1205,7 @@ function renderShell() {
       if (!state.query.trim()) return;
       const matches = filteredEntries();
       if (matches.length && !matches.some((entry) => entry.name === state.selected)) {
-        selectEntry(matches[0].name, { focus: false });
+        selectEntry(matches[0].name, { focus: false, show: false });
       }
     }, 160);
   });
@@ -1189,19 +1220,19 @@ function renderShell() {
     }
     if (event.key === "Enter") {
       event.preventDefault();
-      const first = list.querySelector(".entry-row");
+      const first = list.querySelector(".entry-row:not([hidden])");
       if (first) first.click();
       return;
     }
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      const first = list.querySelector(".entry-row");
+      const first = list.querySelector(".entry-row:not([hidden])");
       if (first) first.focus();
     }
   });
   list.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    const rows = [...list.querySelectorAll(".entry-row")];
+    const rows = [...list.querySelectorAll(".entry-row:not([hidden])")];
     const index = rows.indexOf(document.activeElement);
     if (index === -1) return;
     event.preventDefault();
@@ -1209,8 +1240,10 @@ function renderShell() {
     if (next) next.focus();
   });
 
-  app.replaceChildren(h("div", { class: "shell" }, sidebar, main));
-  state.el = { search, list, main, meta };
+  const shell = h("div", { class: "shell", "data-pane": state.pane }, sidebar, main);
+  app.replaceChildren(shell);
+  state.el = { shell, search, list, main, meta, empty: null };
+  state.listSource = null;
   renderList();
   renderDetail();
 }
@@ -1223,60 +1256,156 @@ function updateShellMeta() {
   )}`;
 }
 
-function filteredEntries() {
-  const query = state.query.trim().toLowerCase();
-  return state.entries.filter((entry) => {
-    if (!query) return true;
-    return [entry.name, entry.username, entry.url].some((value) => value && value.toLowerCase().includes(query));
-  });
+function entryHaystack(entry) {
+  return [entry.name, entry.username, entry.url]
+    .filter(Boolean)
+    .join("\n")
+    .toLowerCase();
 }
 
+function filteredEntries() {
+  const query = state.query.trim().toLowerCase();
+  if (!query) return state.entries;
+  return state.entries.filter((entry) => entryHaystack(entry).includes(query));
+}
+
+function entryRow(entry) {
+  return h(
+    "button",
+    {
+      class: "entry-row",
+      type: "button",
+      role: "option",
+      "aria-selected": "false",
+      onclick: () => selectEntry(entry.name),
+    },
+    h("span", { class: "monogram" }, monogram(entry.name)),
+    h(
+      "span",
+      { class: "entry-text" },
+      h("span", { class: "entry-name" }, entry.name),
+      h("span", { class: "entry-sub" }, entry.username || prettyUrl(entry.url) || "No username"),
+    ),
+    entry.hasTotp ? h("span", { class: "totp-dot", title: "Has a one-time code" }) : h("span"),
+  );
+}
+
+// Rows are built once per entry list and then filtered and highlighted in
+// place, so typing in the search box or changing the selection never
+// recreates the DOM for the whole vault.
 function renderList() {
   if (!state.el) return;
-  const entries = filteredEntries();
 
-  const nodes = [];
-  if (!entries.length) {
-    nodes.push(
-      h(
-        "p",
-        { class: "list-empty" },
-        state.entries.length ? "No entries match that search." : "No entries.",
-      ),
-    );
+  if (state.listSource !== state.entries) {
+    state.rows = new Map();
+    const fragment = document.createDocumentFragment();
+    for (const entry of state.entries) {
+      const row = entryRow(entry);
+      state.rows.set(entry.name, { row, haystack: entryHaystack(entry) });
+      fragment.append(row);
+    }
+    state.el.empty = h("p", { class: "list-empty", hidden: true });
+    fragment.append(state.el.empty);
+    state.el.list.replaceChildren(fragment);
+    state.listSource = state.entries;
   }
 
-  for (const entry of entries) {
-    const active = state.selected === entry.name;
-    nodes.push(
-      h(
-        "button",
-        {
-          class: `entry-row${active ? " active" : ""}`,
-          type: "button",
-          role: "option",
-          "aria-selected": active ? "true" : "false",
-          onclick: () => selectEntry(entry.name),
-        },
-        h("span", { class: "monogram" }, monogram(entry.name)),
-        h(
-          "span",
-          { class: "entry-text" },
-          h("span", { class: "entry-name" }, entry.name),
-          h("span", { class: "entry-sub" }, entry.username || prettyUrl(entry.url) || "No username"),
-        ),
-        entry.hasTotp ? h("span", { class: "totp-dot", title: "Has a one-time code" }) : h("span"),
-      ),
-    );
+  const query = state.query.trim().toLowerCase();
+  let shown = 0;
+  for (const [name, { row, haystack }] of state.rows) {
+    const match = !query || haystack.includes(query);
+    if (row.hidden === match) row.hidden = !match;
+    if (match) shown += 1;
+    const active = name === state.selected;
+    if (row.classList.contains("active") !== active) {
+      row.classList.toggle("active", active);
+      row.setAttribute("aria-selected", active ? "true" : "false");
+    }
   }
 
-  state.el.list.replaceChildren(...nodes);
+  state.el.empty.hidden = shown > 0;
+  if (!shown) {
+    state.el.empty.textContent = state.entries.length ? "No entries match that search." : "No entries.";
+  }
   updateShellMeta();
+}
+
+function scrollSelectedIntoView() {
+  const current = state.rows.get(state.selected);
+  if (current && !current.row.hidden) current.row.scrollIntoView({ block: "nearest" });
+}
+
+// -------------------------------------------------------------------- panes
+
+// On narrow screens the entry list and the entry itself are separate screens.
+// Opening an entry pushes a history state so the Android back button (and the
+// in-app back button) returns to the list instead of closing the app.
+
+function onMainHistoryState() {
+  return Boolean(history.state && history.state.pvmPane === "main");
+}
+
+function pushMainHistory() {
+  if (isCompact() && !onMainHistoryState()) history.pushState({ pvmPane: "main" }, "");
+}
+
+function setPane(pane) {
+  state.pane = pane;
+  if (state.el) state.el.shell.dataset.pane = pane;
+  if (pane === "main") {
+    pushMainHistory();
+    if (state.el && isCompact()) state.el.main.scrollTop = 0;
+  }
+}
+
+async function leaveMain() {
+  if (state.view === "edit" && state.dirty) {
+    const discard = await confirmDialog({
+      title: "Discard changes?",
+      body: h("p", {}, "Your edits have not been saved to the vault."),
+      confirmLabel: "Discard changes",
+      danger: true,
+    });
+    if (!discard) return false;
+    state.dirty = false;
+  }
+  if (state.view === "edit") {
+    state.view = "detail";
+    renderDetail();
+  }
+  setPane("list");
+  requestAnimationFrame(scrollSelectedIntoView);
+  return true;
+}
+
+function goBack() {
+  if (onMainHistoryState()) history.back();
+  else leaveMain();
+}
+
+window.addEventListener("popstate", async () => {
+  if (state.modal) {
+    state.modal.close();
+    if (state.pane === "main") pushMainHistory();
+    return;
+  }
+  if (state.pane !== "main" || !state.el) return;
+  const left = await leaveMain();
+  if (!left) pushMainHistory();
+});
+
+function backButton() {
+  return h(
+    "button",
+    { class: "btn ghost small back-btn", type: "button", onclick: goBack },
+    icon("arrow-left", 14),
+    "Entries",
+  );
 }
 
 // ------------------------------------------------------------------- detail
 
-async function selectEntry(name, { focus = true } = {}) {
+async function selectEntry(name, { focus = true, show = true } = {}) {
   if (state.view === "edit" && state.dirty) {
     const discard = await confirmDialog({
       title: "Discard changes?",
@@ -1300,6 +1429,7 @@ async function selectEntry(name, { focus = true } = {}) {
   state.revealed = false;
   renderList();
   renderDetail();
+  if (show) setPane("main");
   if (focus && state.el) state.el.main.focus({ preventScroll: true });
 }
 
@@ -1317,7 +1447,7 @@ function renderDetail() {
   const passwordText = h(
     "span",
     { class: `secret${state.revealed ? " revealed" : ""}` },
-    entry.password ? (state.revealed ? entry.password : "••••••••••••") : "Not set",
+    entry.password ? (state.revealed ? entry.password : MASK) : "Not set",
   );
 
   const revealButton = entry.password
@@ -1331,7 +1461,7 @@ function renderDetail() {
           "aria-pressed": state.revealed ? "true" : "false",
           onclick: () => {
             state.revealed = !state.revealed;
-            passwordText.textContent = state.revealed ? entry.password : "••••••••••••";
+            passwordText.textContent = state.revealed ? entry.password : MASK;
             passwordText.classList.toggle("revealed", state.revealed);
             revealButton.replaceChildren(icon(state.revealed ? "eye-off" : "eye", 15));
             revealButton.setAttribute("aria-label", state.revealed ? "Hide password" : "Show password");
@@ -1376,6 +1506,7 @@ function renderDetail() {
   const article = h(
     "article",
     { class: "detail" },
+    h("nav", { class: "pane-nav" }, backButton()),
     h(
       "header",
       { class: "detail-head" },
@@ -1779,6 +1910,7 @@ function renderEditor(entry, initial) {
   const article = h(
     "article",
     { class: "editor" },
+    h("nav", { class: "pane-nav" }, backButton()),
     h(
       "header",
       { class: "editor-head" },
@@ -1795,9 +1927,11 @@ function renderEditor(entry, initial) {
   );
 
   state.el.main.replaceChildren(article);
-  if (!state.entry || state.entry.name !== (entry ? entry.name : "")) {
-    // Selection stays on the previously viewed entry; the editor is the focus.
-  }
+  setPane("main");
+  // Selection stays on the previously viewed entry; the editor is the focus.
+  // On touch devices, wait for the user to tap a field instead of raising the
+  // keyboard over the form.
+  if (coarsePointer.matches) return;
   requestAnimationFrame(() => {
     const target = form.querySelector("[data-autofocus]");
     if (target) {
@@ -1820,6 +1954,8 @@ async function cancelEditor() {
   state.dirty = false;
   state.view = "detail";
   renderDetail();
+  // A cancelled new entry has nothing to show on a phone; return to the list.
+  if (!state.entry && state.pane === "main") goBack();
 }
 
 // ------------------------------------------------------------------ actions
@@ -1903,10 +2039,11 @@ async function deleteEntry() {
 
   if (state.entries.length) {
     const next = state.entries[Math.min(index, state.entries.length - 1)];
-    await selectEntry(next.name, { focus: false });
+    await selectEntry(next.name, { focus: false, show: false });
   } else {
     renderDetail();
   }
+  if (state.pane === "main") goBack();
   toast(`Deleted “${name}”.`);
 }
 
@@ -1921,23 +2058,68 @@ async function refreshInfo() {
 
 // -------------------------------------------------------------------- totp
 
+// The backend computes each code; between period boundaries the countdown is
+// painted locally, so the IPC bridge is called once per period rather than
+// once per second, and not at all while the window is hidden.
+const TOTP_CIRCUMFERENCE = 2 * Math.PI * 17;
+
 function startTotp() {
   stopTotp();
-  if (!state.entry || !state.entry.totp) return;
+  if (!state.entry || !state.entry.totp || !state.el) return;
   const name = state.entry.name;
+  const root = state.el.main;
+  const nodes = {
+    code: root.querySelector(".totp-code"),
+    remaining: root.querySelector(".totp-remaining"),
+    progress: root.querySelector(".totp-ring-progress"),
+  };
+  if (!nodes.code) return;
+  if (nodes.progress) nodes.progress.style.strokeDasharray = String(TOTP_CIRCUMFERENCE);
 
-  const tick = async () => {
-    if (state.view !== "detail" || state.selected !== name) return;
-    try {
-      const totp = await invoke("totp_for", { name });
-      if (state.view === "detail" && state.selected === name) paintTotp(totp);
-    } catch {
-      paintTotpError();
-      stopTotp();
+  let deadline = 0;
+  let period = 30;
+  let fetching = false;
+  const current = () => state.view === "detail" && state.selected === name && nodes.code.isConnected;
+
+  const paintRemaining = (seconds) => {
+    if (nodes.remaining) nodes.remaining.textContent = `${seconds}s`;
+    if (nodes.progress) {
+      nodes.progress.style.strokeDashoffset = String(TOTP_CIRCUMFERENCE * (1 - seconds / period));
     }
   };
 
-  tick();
+  const refresh = async () => {
+    fetching = true;
+    try {
+      const totp = await invoke("totp_for", { name });
+      if (!current()) return;
+      period = totp.period || 30;
+      // `remaining` counts from the backend's whole-second clock reading.
+      deadline = (Math.floor(Date.now() / 1000) + totp.remaining) * 1000;
+      const middle = Math.ceil(totp.code.length / 2);
+      nodes.code.textContent = `${totp.code.slice(0, middle)} ${totp.code.slice(middle)}`;
+      paintRemaining(totp.remaining);
+    } catch {
+      paintTotpError(nodes);
+      stopTotp();
+    } finally {
+      fetching = false;
+    }
+  };
+
+  const tick = () => {
+    if (!current()) {
+      stopTotp();
+      return;
+    }
+    if (document.hidden || fetching) return;
+    const seconds = Math.ceil((deadline - Date.now()) / 1000);
+    if (seconds <= 0) refresh();
+    else paintRemaining(seconds);
+  };
+
+  state.totpTick = tick;
+  refresh();
   state.totpTimer = setInterval(tick, 1000);
 }
 
@@ -1946,30 +2128,13 @@ function stopTotp() {
     clearInterval(state.totpTimer);
     state.totpTimer = null;
   }
+  state.totpTick = null;
 }
 
-function paintTotp(totp) {
-  const code = document.querySelector(".totp-code");
-  if (!code) return;
-  const middle = Math.ceil(totp.code.length / 2);
-  code.textContent = `${totp.code.slice(0, middle)} ${totp.code.slice(middle)}`;
-  const remaining = document.querySelector(".totp-remaining");
-  if (remaining) remaining.textContent = `${totp.remaining}s`;
-  const progress = document.querySelector(".totp-ring-progress");
-  if (progress) {
-    const circumference = 2 * Math.PI * 17;
-    progress.style.strokeDasharray = String(circumference);
-    progress.style.strokeDashoffset = String(circumference * (1 - totp.remaining / totp.period));
-  }
-}
-
-function paintTotpError() {
-  const code = document.querySelector(".totp-code");
-  if (code) code.textContent = "Unavailable";
-  const remaining = document.querySelector(".totp-remaining");
-  if (remaining) remaining.textContent = "check the secret";
-  const progress = document.querySelector(".totp-ring-progress");
-  if (progress) progress.style.strokeDashoffset = String(2 * Math.PI * 17);
+function paintTotpError(nodes) {
+  if (nodes.code) nodes.code.textContent = "Unavailable";
+  if (nodes.remaining) nodes.remaining.textContent = "check the secret";
+  if (nodes.progress) nodes.progress.style.strokeDashoffset = String(TOTP_CIRCUMFERENCE);
 }
 
 // ---------------------------------------------------------------- generator
@@ -2297,16 +2462,38 @@ async function openSettings() {
 
 // ------------------------------------------------------------------ locking
 
+// Activity only records a timestamp; a single timer checks it, so pointer and
+// key events stay cheap. Timers are suspended while an Android app is in the
+// background, so the deadline is also checked when the window becomes visible.
 function resetIdle() {
   if (!state.info || !state.info.unlocked) return;
+  state.lastActivity = Date.now();
+  if (!state.idleTimer) scheduleIdleCheck(IDLE_MS);
+}
+
+function scheduleIdleCheck(delay) {
   clearTimeout(state.idleTimer);
-  state.idleTimer = setTimeout(() => lockVault("Vault locked after 5 minutes of inactivity."), IDLE_MS);
+  state.idleTimer = setTimeout(checkIdle, delay);
+}
+
+function checkIdle() {
+  state.idleTimer = null;
+  if (!state.info || !state.info.unlocked) return;
+  const left = state.lastActivity + IDLE_MS - Date.now();
+  if (left <= 0) lockVault("Vault locked after 5 minutes of inactivity.");
+  else scheduleIdleCheck(left);
 }
 
 function stopIdle() {
   clearTimeout(state.idleTimer);
   state.idleTimer = null;
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (state.idleTimer) checkIdle();
+  if (state.totpTick) state.totpTick();
+});
 
 async function lockVault(reason = "Vault locked.") {
   try {
@@ -2322,6 +2509,7 @@ async function lockVault(reason = "Vault locked.") {
   state.entry = null;
   state.selected = null;
   state.entries = [];
+  state.pane = "list";
   state.query = "";
   state.revealed = false;
   state.dirty = false;
@@ -2405,7 +2593,7 @@ function onKeydown(event) {
   state.accountId = state.info.accountId || null;
 
   document.addEventListener("keydown", onKeydown);
-  for (const eventName of ["pointerdown", "keydown", "wheel"]) {
+  for (const eventName of ["pointerdown", "keydown", "wheel", "touchmove"]) {
     document.addEventListener(eventName, resetIdle, { passive: true });
   }
 

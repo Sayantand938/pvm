@@ -55,8 +55,9 @@ cargo tauri build               # bundled app (deb/rpm/AppImage)
 ```
 
 `cargo tauri` comes from `cargo install tauri-cli --locked`. The interface is
-plain HTML/CSS/JS in `gui/web`; fonts are bundled and there is no Node build
-step. To build just the binary:
+plain HTML/CSS/JS in `gui/web`, set in a bundled copy of JetBrains Mono (with
+ligatures turned off so passwords render character by character); there is no
+Node build step. To build just the binary:
 
 ```sh
 cargo build --release --manifest-path gui/src-tauri/Cargo.toml
@@ -73,6 +74,9 @@ The desktop app:
   minutes of inactivity (or with `Ctrl/Cmd+L`)
 - copies fields to the clipboard with a 30-second clear
 - shows live TOTP codes and a password generator
+- adapts to narrow windows and phone screens: below 720px the entry list and the
+  entry are separate screens (the Android back button returns to the list),
+  dialogs become bottom sheets and touch targets grow
 - notices when another process has replaced the vault file and refuses to
   overwrite it instead of silently clobbering the newer version
 
